@@ -71,6 +71,12 @@ pub struct QuestionWithSubs {
     pub structure_deducible: bool,
     pub source_files: Vec<String>,
     pub subquestions: Vec<SubquestionRow>,
+    pub total_subs: usize,
+    pub surf_count: usize,
+    pub deep_count: usize,
+    pub surf_pct: usize,
+    pub deep_pct: usize,
+    pub status_label: String,
 }
 
 impl QuestionWithSubs {
@@ -79,6 +85,12 @@ impl QuestionWithSubs {
         let source_files: Vec<String> = serde_json::from_str(&row.source_files_json).unwrap_or_default();
         let ticket_count = tickets.len().max(row.ticket_count.max(0) as usize);
         let ticket_frequency_pct = (ticket_count as f64 / TOTAL_TICKETS as f64) * 100.0;
+        let total_subs = subquestions.len();
+        let surf_count = subquestions.iter().filter(|s| s.familiarity >= 1).count();
+        let deep_count = subquestions.iter().filter(|s| s.familiarity == 2).count();
+        let surf_pct = pct_rounded(surf_count, total_subs);
+        let deep_pct = pct_rounded(deep_count, total_subs);
+        let status_label = question_status_label(surf_count, deep_count, total_subs).to_string();
 
         Self {
             id: row.id,
@@ -93,35 +105,17 @@ impl QuestionWithSubs {
             structure_deducible: row.structure_deducible,
             source_files,
             subquestions,
+            total_subs,
+            surf_count,
+            deep_count,
+            surf_pct,
+            deep_pct,
+            status_label,
         }
     }
 
-    pub fn surf_count(&self) -> usize {
-        self.subquestions.iter().filter(|s| s.familiarity >= 1).count()
-    }
-
-    pub fn deep_count(&self) -> usize {
-        self.subquestions.iter().filter(|s| s.familiarity == 2).count()
-    }
-
     pub fn unknown_count(&self) -> usize {
-        self.subquestions.iter().filter(|s| s.familiarity == 0).count()
-    }
-
-    pub fn total_subs(&self) -> usize {
-        self.subquestions.len()
-    }
-
-    pub fn surf_pct(&self) -> usize {
-        pct_rounded(self.surf_count(), self.total_subs())
-    }
-
-    pub fn deep_pct(&self) -> usize {
-        pct_rounded(self.deep_count(), self.total_subs())
-    }
-
-    pub fn status_label(&self) -> &'static str {
-        question_status_label(self.surf_count(), self.deep_count(), self.total_subs())
+        self.total_subs.saturating_sub(self.surf_count)
     }
 }
 

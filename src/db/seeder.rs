@@ -333,9 +333,9 @@ pub fn export_familiarity_json(questions: &[QuestionWithSubs]) -> serde_json::Va
     let mut q_map = serde_json::Map::new();
     let mut sub_map = serde_json::Map::new();
     for q in questions {
-        let q_total = q.total_subs();
-        let q_surf = q.surf_count();
-        let q_deep = q.deep_count();
+        let q_total = q.total_subs;
+        let q_surf = q.surf_count;
+        let q_deep = q.deep_count;
         q_map.insert(
             q.id.to_string(),
             json!({

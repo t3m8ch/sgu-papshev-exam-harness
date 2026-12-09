@@ -86,7 +86,7 @@ fn filter_and_sort(all: Vec<QuestionWithSubs>, f: &CatalogQuery) -> Vec<Question
             if !f.volume.is_empty() && q.volume != f.volume {
                 return false;
             }
-            if !f.status.is_empty() && q.status_label() != f.status {
+            if !f.status.is_empty() && q.status_label != f.status {
                 return false;
             }
             if !needle.is_empty() {
@@ -123,9 +123,9 @@ fn filter_and_sort(all: Vec<QuestionWithSubs>, f: &CatalogQuery) -> Vec<Question
                 .then_with(|| a.id.cmp(&b.id))
         }),
         "progress" => filtered.sort_by(|a, b| {
-            a.surf_pct()
-                .cmp(&b.surf_pct())
-                .then_with(|| a.deep_pct().cmp(&b.deep_pct()))
+            a.surf_pct
+                .cmp(&b.surf_pct)
+                .then_with(|| a.deep_pct.cmp(&b.deep_pct))
                 .then_with(|| a.id.cmp(&b.id))
         }),
         _ => filtered.sort_by_key(|q| q.id),

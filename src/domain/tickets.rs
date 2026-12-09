@@ -40,17 +40,17 @@ pub fn build_tickets(questions: &[QuestionWithSubs]) -> Vec<TicketSummary> {
             let briefs = matching
                 .into_iter()
                 .map(|q| {
-                    total_subs += q.total_subs();
-                    surf_count += q.surf_count();
-                    deep_count += q.deep_count();
+                    total_subs += q.total_subs;
+                    surf_count += q.surf_count;
+                    deep_count += q.deep_count;
                     TicketQuestionBrief {
                         id: q.id,
                         title: q.title.clone(),
                         question_type: q.question_type.clone(),
                         grind: q.grind.clone(),
-                        surf_pct: q.surf_pct(),
-                        deep_pct: q.deep_pct(),
-                        status_label: q.status_label().to_string(),
+                        surf_pct: q.surf_pct,
+                        deep_pct: q.deep_pct,
+                        status_label: q.status_label.clone(),
                     }
                 })
                 .collect();

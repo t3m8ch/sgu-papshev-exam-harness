@@ -197,21 +197,21 @@ pub fn build_schedule(
         .iter()
         .filter(|q| match effective_phase {
             StudyPhase::Surface => q.unknown_count() > 0,
-            StudyPhase::Deep => q.deep_count() < q.total_subs(),
+            StudyPhase::Deep => q.deep_count < q.total_subs,
         })
         .map(|q| {
-            let total = q.total_subs().max(1) as f64;
+            let total = q.total_subs.max(1) as f64;
             let freq_norm = (q.ticket_frequency_pct / max_freq).clamp(0.0, 1.0);
             let grind_norm = grind_weight(&q.grind);
             let unfam_norm = match effective_phase {
                 StudyPhase::Surface => {
                     let unknown_ratio = q.unknown_count() as f64 / total;
-                    let untouched_bonus = if q.surf_count() == 0 { 0.25 } else { 0.0 };
+                    let untouched_bonus = if q.surf_count == 0 { 0.25 } else { 0.0 };
                     unknown_ratio * 0.75 + untouched_bonus
                 }
                 StudyPhase::Deep => {
-                    let not_deep_ratio = (q.total_subs() - q.deep_count()) as f64 / total;
-                    let zero_deep_bonus = if q.deep_count() == 0 { 0.25 } else { 0.0 };
+                    let not_deep_ratio = (q.total_subs - q.deep_count) as f64 / total;
+                    let zero_deep_bonus = if q.deep_count == 0 { 0.25 } else { 0.0 };
                     not_deep_ratio * 0.75 + zero_deep_bonus
                 }
             };
@@ -431,7 +431,7 @@ fn build_rationale(
             ));
         }
         PaceRole::Standard => {
-            if phase == StudyPhase::Surface && q.surf_count() == 0 {
+            if phase == StudyPhase::Surface && q.surf_count == 0 {
                 parts.push("Ещё не изучен (0%)".to_string());
             } else if phase == StudyPhase::Deep {
                 parts.push("Доводим до глубокого уровня".to_string());
