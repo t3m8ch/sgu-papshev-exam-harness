@@ -1,0 +1,233 @@
+@import "tailwindcss";
+@source "../../resources/views/**/*.html";
+@source "../../src/**/*.rs";
+@plugin "daisyui" {
+  themes: workbench --default, workbench-dark --prefersdark;
+}
+
+@plugin "daisyui/theme" {
+  name: "workbench";
+  default: true;
+  prefersdark: false;
+  color-scheme: "light";
+  --color-base-100: #fbf9f5;
+  --color-base-200: #f3efe6;
+  --color-base-300: #e6dfd1;
+  --color-base-content: #1d1b18;
+  --color-primary: #1d4ed8;
+  --color-primary-content: #f8fafc;
+  --color-secondary: #b45309;
+  --color-secondary-content: #fffbeb;
+  --color-accent: #047857;
+  --color-accent-content: #ecfdf5;
+  --color-neutral: #292524;
+  --color-neutral-content: #fafaf9;
+  --color-info: #0369a1;
+  --color-info-content: #f0f9ff;
+  --color-success: #047857;
+  --color-success-content: #ecfdf5;
+  --color-warning: #d97706;
+  --color-warning-content: #fffbeb;
+  --color-error: #be123c;
+  --color-error-content: #fff1f2;
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --border: 1px;
+}
+
+@plugin "daisyui/theme" {
+  name: "workbench-dark";
+  default: false;
+  prefersdark: true;
+  color-scheme: "dark";
+  --color-base-100: #11161d;
+  --color-base-200: #18202a;
+  --color-base-300: #243040;
+  --color-base-content: #ece8df;
+  --color-primary: #60a5fa;
+  --color-primary-content: #0c1424;
+  --color-secondary: #f59e0b;
+  --color-secondary-content: #1c1204;
+  --color-accent: #34d399;
+  --color-accent-content: #042016;
+  --color-neutral: #1e293b;
+  --color-neutral-content: #f1f5f9;
+  --color-info: #38bdf8;
+  --color-info-content: #082f49;
+  --color-success: #10b981;
+  --color-success-content: #022c22;
+  --color-warning: #f59e0b;
+  --color-warning-content: #291802;
+  --color-error: #fb7185;
+  --color-error-content: #330510;
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --border: 1px;
+}
+
+@layer base {
+  :root {
+    --font-display: "Literata", "Charter", "Georgia", serif;
+    --font-sans: "Onest", "Golos Text", "PT Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-image:
+      radial-gradient(circle at 12% 0%, color-mix(in oklab, var(--color-primary) 5%, transparent) 0%, transparent 45%),
+      radial-gradient(circle at 90% 10%, color-mix(in oklab, var(--color-warning) 6%, transparent) 0%, transparent 40%);
+    min-height: 100vh;
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
+  }
+
+  .tabular-nums, code, pre, .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Dual-bar tracks */
+.dual-track {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+}
+
+.dual-fill-surf {
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #f59e0b, #d97706);
+  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dual-fill-deep {
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #10b981, #047857);
+  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Typst rendered notes styling */
+.typst-notes h3 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-base-content) 12%, transparent);
+}
+
+.typst-notes h4 {
+  font-weight: 700;
+  font-size: 1.05rem;
+  margin-top: 1rem;
+  margin-bottom: 0.35rem;
+  color: var(--color-primary);
+}
+
+.typst-notes h5 {
+  font-weight: 600;
+  font-size: 0.95rem;
+  margin-top: 0.75rem;
+  margin-bottom: 0.25rem;
+}
+
+.typst-notes p {
+  margin-bottom: 0.65rem;
+  line-height: 1.65;
+}
+
+.typst-notes ul {
+  list-style: disc;
+  padding-left: 1.35rem;
+  margin-bottom: 0.75rem;
+}
+
+.typst-notes li {
+  margin-bottom: 0.3rem;
+  line-height: 1.6;
+}
+
+.typst-notes code {
+  font-size: 0.85em;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.3rem;
+  background: color-mix(in oklab, var(--color-base-content) 8%, transparent);
+}
+
+.typst-notes figure {
+  margin: 1rem 0;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid color-mix(in oklab, var(--color-base-content) 12%, transparent);
+  background: var(--color-base-200);
+}
+
+.typst-notes img.ticket-diagram {
+  max-height: 440px;
+  width: auto;
+  max-width: 100%;
+  margin: 0 auto;
+  border-radius: 0.5rem;
+  background: #ffffff;
+  padding: 0.25rem;
+  cursor: zoom-in;
+}
+
+/* AI markdown output */
+.ai-markdown p {
+  margin-bottom: 0.5rem;
+  line-height: 1.6;
+}
+.ai-markdown p:last-child {
+  margin-bottom: 0;
+}
+.ai-markdown ul, .ai-markdown ol {
+  padding-left: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+.ai-markdown ul { list-style: disc; }
+.ai-markdown ol { list-style: decimal; }
+.ai-markdown li { margin-bottom: 0.2rem; }
+.ai-markdown pre {
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  background: color-mix(in oklab, var(--color-base-content) 8%, transparent);
+  margin: 0.5rem 0;
+  font-size: 0.85em;
+}
+.ai-markdown code {
+  font-size: 0.87em;
+  padding: 0.1rem 0.3rem;
+  border-radius: 0.25rem;
+  background: color-mix(in oklab, var(--color-base-content) 8%, transparent);
+}
+.ai-markdown pre code {
+  padding: 0;
+  background: transparent;
+}
+.ai-markdown h1, .ai-markdown h2, .ai-markdown h3, .ai-markdown h4 {
+  font-weight: 700;
+  margin-top: 0.65rem;
+  margin-bottom: 0.3rem;
+}
+
+/* HTMX loading indicator */
+.htmx-indicator {
+  display: none;
+}
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator {
+  display: inline-flex;
+}
