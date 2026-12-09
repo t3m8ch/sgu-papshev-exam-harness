@@ -1,0 +1,60 @@
+@startuml
+left to right direction
+skinparam dpi 300
+skinparam shadowing false
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 13
+skinparam nodesep 30
+skinparam ranksep 45
+
+skinparam usecase {
+  BackgroundColor #FBF7EE
+  BorderColor #222222
+  ArrowColor #222222
+}
+
+skinparam rectangle {
+  BorderColor #555555
+  BackgroundColor #FFFFFF
+}
+
+skinparam actor {
+  BackgroundColor #EAEAEA
+  BorderColor #222222
+}
+
+skinparam agent {
+  BackgroundColor #EAEAEA
+  BorderColor #222222
+}
+
+actor "Посетитель" as Visitor
+actor "Клиент" as Client
+
+Client -left-|> Visitor
+
+rectangle "Сервис заказа еды" {
+  usecase "Просмотреть меню" as UC_Menu
+  usecase "Сделать заказ" as UC_Order
+  usecase "Проверить\nдоступность блюд" as UC_Check
+  usecase "Применить\nпромокод" as UC_Promo
+  usecase "Оплатить заказ" as UC_Pay
+  usecase "Оплатить картой" as UC_PayCard
+  usecase "Оплатить через СБП" as UC_PaySBP
+
+  UC_Order ..> UC_Check : "<<include>>"
+  UC_Order <.. UC_Promo : "<<extend>>"
+
+  UC_Pay <|-- UC_PayCard
+  UC_Pay <|-- UC_PaySBP
+}
+
+agent "Платёжная\nсистема" as PaymentSystem <<actor>>
+
+Visitor -- UC_Menu
+Client -- UC_Order
+Client -- UC_Pay
+
+UC_PayCard -- PaymentSystem
+UC_PaySBP -- PaymentSystem
+@enduml

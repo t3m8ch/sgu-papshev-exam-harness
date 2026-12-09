@@ -1,0 +1,1036 @@
+{
+  "scale": {
+    "0": "не знаком",
+    "1": "поверхностно",
+    "2": "глубоко"
+  },
+  "coverage": {
+    "raw_code": "000000000000000000000000000000000000000000122221102112122222220000010000000000200212221000000222110100000001001110120111000000000000021222220212012101210000021102120",
+    "total_subquestions": 165,
+    "surf": 64,
+    "deep": 35,
+    "surf_pct": 39,
+    "deep_pct": 21,
+    "by_type": {
+      "паттерны": {
+        "total": 63,
+        "surf": 31,
+        "deep": 14,
+        "surf_pct": 49,
+        "deep_pct": 22
+      },
+      "термины": {
+        "total": 42,
+        "surf": 8,
+        "deep": 4,
+        "surf_pct": 19,
+        "deep_pct": 10
+      },
+      "диаграммы": {
+        "total": 28,
+        "surf": 13,
+        "deep": 8,
+        "surf_pct": 46,
+        "deep_pct": 29
+      },
+      "принципы": {
+        "total": 19,
+        "surf": 12,
+        "deep": 9,
+        "surf_pct": 63,
+        "deep_pct": 47
+      },
+      "формальные стандарты": {
+        "total": 13,
+        "surf": 0,
+        "deep": 0,
+        "surf_pct": 0,
+        "deep_pct": 0
+      }
+    }
+  },
+  "questions": {
+    "1": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 6,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "2": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 3,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "3": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 3,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "4": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 4,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "5": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 6,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "6": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 4,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "7": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 2,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "8": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 4,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "9": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 7,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "10": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 3,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "11": {
+      "status": "поверхностно",
+      "surf_count": 6,
+      "deep_count": 4,
+      "sub_count": 6,
+      "surf_pct": 100,
+      "deep_pct": 67
+    },
+    "12": {
+      "status": "частично",
+      "surf_count": 2,
+      "deep_count": 1,
+      "sub_count": 3,
+      "surf_pct": 67,
+      "deep_pct": 33
+    },
+    "13": {
+      "status": "поверхностно",
+      "surf_count": 6,
+      "deep_count": 3,
+      "sub_count": 6,
+      "surf_pct": 100,
+      "deep_pct": 50
+    },
+    "14": {
+      "status": "глубоко",
+      "surf_count": 5,
+      "deep_count": 5,
+      "sub_count": 5,
+      "surf_pct": 100,
+      "deep_pct": 100
+    },
+    "15": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 5,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "16": {
+      "status": "частично",
+      "surf_count": 1,
+      "deep_count": 0,
+      "sub_count": 3,
+      "surf_pct": 33,
+      "deep_pct": 0
+    },
+    "17": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 4,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "18": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 4,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "19": {
+      "status": "частично",
+      "surf_count": 1,
+      "deep_count": 1,
+      "sub_count": 3,
+      "surf_pct": 33,
+      "deep_pct": 33
+    },
+    "20": {
+      "status": "поверхностно",
+      "surf_count": 5,
+      "deep_count": 4,
+      "sub_count": 5,
+      "surf_pct": 100,
+      "deep_pct": 80
+    },
+    "21": {
+      "status": "частично",
+      "surf_count": 1,
+      "deep_count": 0,
+      "sub_count": 4,
+      "surf_pct": 25,
+      "deep_pct": 0
+    },
+    "22": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 3,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "23": {
+      "status": "поверхностно",
+      "surf_count": 4,
+      "deep_count": 3,
+      "sub_count": 4,
+      "surf_pct": 100,
+      "deep_pct": 75
+    },
+    "24": {
+      "status": "частично",
+      "surf_count": 2,
+      "deep_count": 0,
+      "sub_count": 5,
+      "surf_pct": 40,
+      "deep_pct": 0
+    },
+    "25": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 2,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "26": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 3,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "27": {
+      "status": "частично",
+      "surf_count": 4,
+      "deep_count": 0,
+      "sub_count": 6,
+      "surf_pct": 67,
+      "deep_pct": 0
+    },
+    "28": {
+      "status": "частично",
+      "surf_count": 2,
+      "deep_count": 1,
+      "sub_count": 4,
+      "surf_pct": 50,
+      "deep_pct": 25
+    },
+    "29": {
+      "status": "частично",
+      "surf_count": 3,
+      "deep_count": 0,
+      "sub_count": 4,
+      "surf_pct": 75,
+      "deep_pct": 0
+    },
+    "30": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 4,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "31": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 4,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "32": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 4,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "33": {
+      "status": "поверхностно",
+      "surf_count": 4,
+      "deep_count": 3,
+      "sub_count": 4,
+      "surf_pct": 100,
+      "deep_pct": 75
+    },
+    "34": {
+      "status": "частично",
+      "surf_count": 3,
+      "deep_count": 3,
+      "sub_count": 4,
+      "surf_pct": 75,
+      "deep_pct": 75
+    },
+    "35": {
+      "status": "частично",
+      "surf_count": 3,
+      "deep_count": 2,
+      "sub_count": 4,
+      "surf_pct": 75,
+      "deep_pct": 50
+    },
+    "36": {
+      "status": "частично",
+      "surf_count": 3,
+      "deep_count": 1,
+      "sub_count": 4,
+      "surf_pct": 75,
+      "deep_pct": 25
+    },
+    "37": {
+      "status": "частично",
+      "surf_count": 3,
+      "deep_count": 1,
+      "sub_count": 4,
+      "surf_pct": 75,
+      "deep_pct": 25
+    },
+    "38": {
+      "status": "не знаком",
+      "surf_count": 0,
+      "deep_count": 0,
+      "sub_count": 4,
+      "surf_pct": 0,
+      "deep_pct": 0
+    },
+    "39": {
+      "status": "частично",
+      "surf_count": 3,
+      "deep_count": 1,
+      "sub_count": 4,
+      "surf_pct": 75,
+      "deep_pct": 25
+    },
+    "40": {
+      "status": "частично",
+      "surf_count": 3,
+      "deep_count": 2,
+      "sub_count": 4,
+      "surf_pct": 75,
+      "deep_pct": 50
+    }
+  },
+  "subquestions": {
+    "1.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "1.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "1.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "1.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "1.5": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "1.6": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "2.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "2.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "2.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "3.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "3.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "3.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "4.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "4.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "4.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "4.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "5.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "5.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "5.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "5.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "5.5": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "5.6": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "6.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "6.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "6.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "6.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "7.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "7.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "8.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "8.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "8.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "8.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "9.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "9.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "9.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "9.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "9.5": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "9.6": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "9.7": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "10.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "10.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "10.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "11.1": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "11.2": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "11.3": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "11.4": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "11.5": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "11.6": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "12.1": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "12.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "12.3": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "13.1": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "13.2": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "13.3": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "13.4": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "13.5": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "13.6": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "14.1": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "14.2": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "14.3": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "14.4": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "14.5": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "15.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "15.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "15.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "15.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "15.5": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "16.1": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "16.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "16.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "17.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "17.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "17.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "17.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "18.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "18.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "18.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "18.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "19.1": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "19.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "19.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "20.1": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "20.2": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "20.3": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "20.4": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "20.5": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "21.1": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "21.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "21.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "21.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "22.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "22.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "22.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "23.1": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "23.2": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "23.3": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "23.4": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "24.1": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "24.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "24.3": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "24.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "24.5": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "25.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "25.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "26.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "26.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "26.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "27.1": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "27.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "27.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "27.4": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "27.5": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "27.6": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "28.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "28.2": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "28.3": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "28.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "29.1": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "29.2": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "29.3": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "29.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "30.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "30.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "30.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "30.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "31.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "31.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "31.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "31.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "32.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "32.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "32.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "32.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "33.1": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "33.2": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "33.3": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "33.4": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "34.1": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "34.2": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "34.3": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "34.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "35.1": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "35.2": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "35.3": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "35.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "36.1": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "36.2": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "36.3": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "36.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "37.1": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "37.2": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "37.3": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "37.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "38.1": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "38.2": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "38.3": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "38.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "39.1": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "39.2": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "39.3": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "39.4": {
+      "level": 0,
+      "label": "не знаком"
+    },
+    "40.1": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "40.2": {
+      "level": 1,
+      "label": "поверхностно"
+    },
+    "40.3": {
+      "level": 2,
+      "label": "глубоко"
+    },
+    "40.4": {
+      "level": 0,
+      "label": "не знаком"
+    }
+  }
+}

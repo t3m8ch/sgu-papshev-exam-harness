@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="465" viewBox="0 0 1120 465">
+  <title>Диаграмма состояний музыкального проигрывателя</title>
+  <desc>Начальное состояние Ready. Play запускает и останавливает воспроизведение. Lock блокирует управление, а при разблокировке флаг playing определяет, в какое состояние вернуться. Next обрабатывается внутри текущего состояния.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M1 1L10 6L1 11" fill="none" stroke="#30455b" stroke-width="2"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="465" fill="#fff"/>
+
+  <g fill="#f3f6fa" stroke="#30455b" stroke-width="2">
+    <rect x="190" y="74" width="285" height="134" rx="12"/>
+    <rect x="645" y="74" width="330" height="134" rx="12"/>
+    <rect x="320" y="343" width="480" height="93" rx="12"/>
+    <path d="M190 117h285 M645 117h330 M320 386h480" fill="none"/>
+  </g>
+
+  <g fill="none" stroke="#30455b" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M100 149H188"/>
+    <path d="M475 132H643"/>
+    <path d="M645 177H477"/>
+    <path d="M395 208V341"/>
+    <path d="M320 391H240V210"/>
+    <path d="M880 208V391H802"/>
+    <path d="M725 343V210"/>
+  </g>
+  <circle cx="92" cy="149" r="8" fill="#30455b"/>
+
+  <g font-family="DejaVu Sans, sans-serif" fill="#14273b">
+    <g font-size="24" font-weight="bold" text-anchor="middle">
+      <text x="332" y="104">Ready</text>
+      <text x="810" y="104">Playing</text>
+      <text x="560" y="373">Locked</text>
+    </g>
+    <g font-size="17">
+      <text x="202" y="145">Next / следующий трек</text>
+      <text x="657" y="144">Next [одиночное] / вперёд на 5 с</text>
+      <text x="657" y="174">Next [двойное] / следующий трек</text>
+      <text x="560" y="417" text-anchor="middle">Play, Next / кнопки заблокированы</text>
+    </g>
+    <g font-size="19">
+      <text x="560" y="116" text-anchor="middle">Play / запуск</text>
+      <text x="560" y="200" text-anchor="middle">Play / остановка</text>
+      <text x="406" y="248">Lock</text>
+      <text x="229" y="295" text-anchor="end">Lock [playing = false]</text>
+      <text x="891" y="295">Lock</text>
+      <text x="714" y="311" text-anchor="end">Lock [playing = true]</text>
+    </g>
+  </g>
+</svg>

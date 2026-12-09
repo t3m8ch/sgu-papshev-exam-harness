@@ -1,0 +1,1561 @@
+{
+  "total_tickets": 22,
+  "questions": [
+    {
+      "id": 1,
+      "section": "Общие основы ИС, ЖЦ, стандарты и проектирование",
+      "title": "Понятие информационной системы, виды информационных систем. Классификация информационных систем",
+      "type": "термины",
+      "volume": "средний",
+      "grind": "среднедрочный",
+      "tickets": [
+        1
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": false,
+      "source_files": [
+        "data/tickets/sections/01.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "1.1",
+          "title": "Состав вопроса: 4 оси классификации ИС (архитектура, кол-во компонентов, обработка данных, масштаб)",
+          "is_structure": true
+        },
+        {
+          "id": "1.2",
+          "title": "Понятие информационной системы (определение, цель, роль)",
+          "is_structure": false
+        },
+        {
+          "id": "1.3",
+          "title": "Классификация ИС по архитектуре (файл-сервер, клиент-сервер, многозвенная)",
+          "is_structure": false
+        },
+        {
+          "id": "1.4",
+          "title": "Классификация ИС по количеству программных компонентов",
+          "is_structure": false
+        },
+        {
+          "id": "1.5",
+          "title": "Классификация ИС по характеру обработки данных (OLTP, OLAP, СППР и др.)",
+          "is_structure": false
+        },
+        {
+          "id": "1.6",
+          "title": "Классификация ИС по масштабу (одиночные, групповые, корпоративные)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "section": "Общие основы ИС, ЖЦ, стандарты и проектирование",
+      "title": "Система. Определяющие её характеристики. Признаки сложной системы. Сложность программного обеспечения",
+      "type": "термины",
+      "volume": "средний",
+      "grind": "среднедрочный",
+      "tickets": [
+        2
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/02.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "2.1",
+          "title": "Понятие системы и определяющие её характеристики",
+          "is_structure": false
+        },
+        {
+          "id": "2.2",
+          "title": "Признаки сложной системы (иерархичность, относительность примитивов, разделение связей и др.)",
+          "is_structure": false
+        },
+        {
+          "id": "2.3",
+          "title": "Причины сложности программного обеспечения (предметная область, управление разработкой, гибкость, дискретность поведения)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "section": "Общие основы ИС, ЖЦ, стандарты и проектирование",
+      "title": "Архитектура ПО и ИС",
+      "type": "термины",
+      "volume": "средний",
+      "grind": "среднедрочный",
+      "tickets": [
+        3
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/03.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "3.1",
+          "title": "Понятие архитектуры ПО, её составляющие и назначение",
+          "is_structure": false
+        },
+        {
+          "id": "3.2",
+          "title": "Понятие архитектуры ИС и её отличие от архитектуры ПО",
+          "is_structure": false
+        },
+        {
+          "id": "3.3",
+          "title": "Уровни/виды архитектуры ИС (функциональная, техническая, данных и др.)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "section": "Общие основы ИС, ЖЦ, стандарты и проектирование",
+      "title": "Функциональные компоненты информационной системы",
+      "type": "термины",
+      "volume": "небольшой",
+      "grind": "среднедрочный",
+      "tickets": [
+        4
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": false,
+      "source_files": [
+        "data/tickets/sections/04.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "4.1",
+          "title": "Состав вопроса: 3 функциональных компонента ИС (представления, прикладной, управления ресурсами)",
+          "is_structure": true
+        },
+        {
+          "id": "4.2",
+          "title": "Компонент представления (пользовательский интерфейс)",
+          "is_structure": false
+        },
+        {
+          "id": "4.3",
+          "title": "Прикладной компонент (бизнес-логика)",
+          "is_structure": false
+        },
+        {
+          "id": "4.4",
+          "title": "Компонент управления ресурсами (управление данными)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "section": "Общие основы ИС, ЖЦ, стандарты и проектирование",
+      "title": "Жизненный цикл информационных систем. Модели жизненного цикла",
+      "type": "термины",
+      "volume": "средний",
+      "grind": "среднедрочный",
+      "tickets": [
+        5
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": false,
+      "source_files": [
+        "data/tickets/sections/05.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "5.1",
+          "title": "Состав вопроса: какие модели ЖЦ входят в ответ (каскадная, V/инкрементная/итерационная, спиральная, Agile)",
+          "is_structure": true
+        },
+        {
+          "id": "5.2",
+          "title": "Понятие жизненного цикла ИС и его основные этапы",
+          "is_structure": false
+        },
+        {
+          "id": "5.3",
+          "title": "Каскадная (водопадная) модель ЖЦ — суть, плюсы и минусы",
+          "is_structure": false
+        },
+        {
+          "id": "5.4",
+          "title": "V-образная / инкрементная / итерационная модели ЖЦ",
+          "is_structure": false
+        },
+        {
+          "id": "5.5",
+          "title": "Спиральная модель ЖЦ — суть, акцент на рисках, плюсы и минусы",
+          "is_structure": false
+        },
+        {
+          "id": "5.6",
+          "title": "Гибкие (Agile) подходы и критерии выбора модели ЖЦ",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "section": "Общие основы ИС, ЖЦ, стандарты и проектирование",
+      "title": "Стандарты разработки автоматизированных систем",
+      "type": "формальные стандарты",
+      "volume": "средний",
+      "grind": "гигадрочный",
+      "tickets": [
+        6
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": false,
+      "source_files": [
+        "data/tickets/sections/06.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "6.1",
+          "title": "Состав вопроса: какие стандарты создания АС входят в ответ (ГОСТ 34.601-90, ГОСТ 19, ISO/IEC 12207)",
+          "is_structure": true
+        },
+        {
+          "id": "6.2",
+          "title": "Назначение и роль стандартов разработки АС (серии ГОСТ 34 и ГОСТ 19)",
+          "is_structure": false
+        },
+        {
+          "id": "6.3",
+          "title": "Стадии создания АС по ГОСТ 34.601-90 (8 стадий и их содержание)",
+          "is_structure": false
+        },
+        {
+          "id": "6.4",
+          "title": "Другие стандарты создания АС и ЖЦ ПО (ISO/IEC 12207, ГОСТ Р ИСО/МЭК 12207 и др.)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "section": "Общие основы ИС, ЖЦ, стандарты и проектирование",
+      "title": "Техническое задание на разработку ИС. Стандарты, основные разделы",
+      "type": "формальные стандарты",
+      "volume": "средний",
+      "grind": "гигадрочный",
+      "tickets": [
+        7
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/07.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "7.1",
+          "title": "Назначение ТЗ и стандарты, регламентирующие его оформление (ГОСТ 34.602-89, ГОСТ 19.201-78, IEEE 830)",
+          "is_structure": false
+        },
+        {
+          "id": "7.2",
+          "title": "Основные 9 разделов ТЗ по ГОСТ 34.602-89 и их краткое содержание",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "section": "Общие основы ИС, ЖЦ, стандарты и проектирование",
+      "title": "Методы проектирования программных систем. Проектирование сложных систем",
+      "type": "термины",
+      "volume": "небольшой",
+      "grind": "среднедрочный",
+      "tickets": [
+        8
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": false,
+      "source_files": [
+        "data/tickets/sections/08.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "8.1",
+          "title": "Состав вопроса: методы проектирования + 3 типа программных проектов",
+          "is_structure": true
+        },
+        {
+          "id": "8.2",
+          "title": "Понятие метода проектирования и основные методы (структурный, объектно-ориентированный и др.)",
+          "is_structure": false
+        },
+        {
+          "id": "8.3",
+          "title": "Декомпозиция, абстрагирование и иерархия при проектировании сложных систем",
+          "is_structure": false
+        },
+        {
+          "id": "8.4",
+          "title": "Подходы к проектированию для 3 типов проектов (бизнес-системы, целевого назначения, критичные для жизни)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "section": "Общие основы ИС, ЖЦ, стандарты и проектирование",
+      "title": "Методологии и документы на требования и спецификацию программных систем",
+      "type": "формальные стандарты",
+      "volume": "большой",
+      "grind": "гигадрочный",
+      "tickets": [
+        9
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": false,
+      "source_files": [
+        "data/tickets/sections/09.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "9.1",
+          "title": "Состав вопроса: какие 6 стандартов/методологий на требования входят в ответ (IEEE 1074, ISO 12207, IEEE 830, ГОСТ 34.602, ГОСТ 19.201, ISO 29148)",
+          "is_structure": true
+        },
+        {
+          "id": "9.2",
+          "title": "Обзор методологий и стандартов на требования и SRS (ГОСТ 34/19, IEEE, ISO, RUP, SWEBOK/BABOK)",
+          "is_structure": false
+        },
+        {
+          "id": "9.3",
+          "title": "Стандарт IEEE 1074-1995 (назначение и группы процессов)",
+          "is_structure": false
+        },
+        {
+          "id": "9.4",
+          "title": "Стандарт ISO/IEC/IEEE 12207 (назначение и 3 группы процессов ЖЦ)",
+          "is_structure": false
+        },
+        {
+          "id": "9.5",
+          "title": "IEEE Std 830-1998: структура спецификации требований (SRS)",
+          "is_structure": false
+        },
+        {
+          "id": "9.6",
+          "title": "ГОСТ 34.602-89 (ТЗ на АС) vs ГОСТ 19.201-78 (ТЗ на программу): различия и разделы",
+          "is_structure": false
+        },
+        {
+          "id": "9.7",
+          "title": "ISO/IEC/IEEE 29148:2011 (инженерия требований, SyRS и SRS)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "section": "ООП и принципы проектирования",
+      "title": "Истоки становления ОО-подхода. ОО-анализ, ОО-программирование и ОО-проектирование",
+      "type": "термины",
+      "volume": "небольшой",
+      "grind": "фановый",
+      "tickets": [
+        10
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/10.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "10.1",
+          "title": "Истоки становления ОО-подхода (языки Simula, Smalltalk, CLU, Ada, модульность, сокрытие данных)",
+          "is_structure": false
+        },
+        {
+          "id": "10.2",
+          "title": "ООА (OOA), ООПр (OOD) и ООП (OOP): определения и связь этапов",
+          "is_structure": false
+        },
+        {
+          "id": "10.3",
+          "title": "Три условия, чтобы язык считался объектно-ориентированным",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "section": "ООП и принципы проектирования",
+      "title": "Базовые принципы ООП",
+      "type": "принципы",
+      "volume": "средний",
+      "grind": "фановый",
+      "tickets": [
+        11
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": false,
+      "source_files": [
+        "data/tickets/sections/11.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "11.1",
+          "title": "Состав вопроса: перечислить базовые принципы ООП (абстракция, инкапсуляция, наследование, полиморфизм)",
+          "is_structure": true
+        },
+        {
+          "id": "11.2",
+          "title": "Абстракция",
+          "is_structure": false
+        },
+        {
+          "id": "11.3",
+          "title": "Инкапсуляция (и сокрытие реализации)",
+          "is_structure": false
+        },
+        {
+          "id": "11.4",
+          "title": "Наследование (и иерархия классов)",
+          "is_structure": false
+        },
+        {
+          "id": "11.5",
+          "title": "Полиморфизм (виды и примеры)",
+          "is_structure": false
+        },
+        {
+          "id": "11.6",
+          "title": "Модульность / типизация / параллелизм / сохраняемость (если упоминаются как дополнительные в конспекте)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "section": "ООП и принципы проектирования",
+      "title": "Классы и объекты. Моделирование классов. Связность и увязка классов",
+      "type": "термины",
+      "volume": "средний",
+      "grind": "фановый",
+      "tickets": [
+        12
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/12.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "12.1",
+          "title": "Понятия класса и объекта (состояние, поведение, идентичность)",
+          "is_structure": false
+        },
+        {
+          "id": "12.2",
+          "title": "Моделирование классов (выделение сущностей, атрибутов, операций)",
+          "is_structure": false
+        },
+        {
+          "id": "12.3",
+          "title": "Связность (cohesion) и зацепление/увязка (coupling): определения и целевой баланс (high cohesion, low coupling)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "section": "ООП и принципы проектирования",
+      "title": "Отношения между объектами. Интерфейс",
+      "type": "термины",
+      "volume": "большой",
+      "grind": "среднедрочный",
+      "tickets": [
+        13
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": false,
+      "source_files": [
+        "data/tickets/sections/13.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "13.1",
+          "title": "Состав вопроса: перечислить все виды отношений между объектами + интерфейс",
+          "is_structure": true
+        },
+        {
+          "id": "13.2",
+          "title": "Зависимость (Dependency): суть и обозначение",
+          "is_structure": false
+        },
+        {
+          "id": "13.3",
+          "title": "Обобщение / генерализация (Generalization): суть и обозначение",
+          "is_structure": false
+        },
+        {
+          "id": "13.4",
+          "title": "Ассоциация (Association): направленность, кратность, роли",
+          "is_structure": false
+        },
+        {
+          "id": "13.5",
+          "title": "Агрегация и композиция: отличия по жизненному циклу и владению",
+          "is_structure": false
+        },
+        {
+          "id": "13.6",
+          "title": "Реализация и понятие интерфейса",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "section": "ООП и принципы проектирования",
+      "title": "Принципы SOLID",
+      "type": "принципы",
+      "volume": "средний",
+      "grind": "фановый",
+      "tickets": [
+        20
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/20.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "14.1",
+          "title": "SRP — принцип единственной ответственности",
+          "is_structure": false
+        },
+        {
+          "id": "14.2",
+          "title": "OCP — принцип открытости/закрытости",
+          "is_structure": false
+        },
+        {
+          "id": "14.3",
+          "title": "LSP — принцип подстановки Барбары Лисков",
+          "is_structure": false
+        },
+        {
+          "id": "14.4",
+          "title": "ISP — принцип разделения интерфейсов",
+          "is_structure": false
+        },
+        {
+          "id": "14.5",
+          "title": "DIP — принцип инверсии зависимостей (и пояснение на примере)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "section": "ООП и принципы проектирования",
+      "title": "Принципы GRASP",
+      "type": "принципы",
+      "volume": "большой",
+      "grind": "среднедрочный",
+      "tickets": [
+        21
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": false,
+      "source_files": [
+        "data/tickets/sections/21.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "15.1",
+          "title": "Состав вопроса: перечислить 5 основных и 4 дополнительных принципа GRASP",
+          "is_structure": true
+        },
+        {
+          "id": "15.2",
+          "title": "Основные GRASP: Information Expert (Информационный эксперт) и Creator (Создатель)",
+          "is_structure": false
+        },
+        {
+          "id": "15.3",
+          "title": "Основные GRASP: Controller (Контроллер), Low Coupling (Низкое зацепление), High Cohesion (Высокая связность)",
+          "is_structure": false
+        },
+        {
+          "id": "15.4",
+          "title": "Дополнительные GRASP: Polymorphism (Полиморфизм) и Pure Fabrication (Чистая выдумка)",
+          "is_structure": false
+        },
+        {
+          "id": "15.5",
+          "title": "Дополнительные GRASP: Indirection (Посредник) и Protected Variations (Защита от изменений)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "section": "ООП и принципы проектирования",
+      "title": "Закон Деметры",
+      "type": "принципы",
+      "volume": "небольшой",
+      "grind": "фановый",
+      "tickets": [
+        22
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/22.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "16.1",
+          "title": "Формулировка Закона Деметры («разговаривай только с ближайшими друзьями»)",
+          "is_structure": false
+        },
+        {
+          "id": "16.2",
+          "title": "4 допустимые категории объектов для вызова методов",
+          "is_structure": false
+        },
+        {
+          "id": "16.3",
+          "title": "Пример нарушения (цепочка вызовов a.getB().getC().do()) и способ исправления",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "section": "UML и диаграммы",
+      "title": "Предпосылки и цели создания UML. Нотация UML. Унифицированный язык UML при проектировании информационных систем",
+      "type": "термины",
+      "volume": "средний",
+      "grind": "среднедрочный",
+      "tickets": [
+        14
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/14.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "17.1",
+          "title": "Предпосылки и история UML («война методов», «три амиго»: Рамбо, Буч, Якобсон)",
+          "is_structure": false
+        },
+        {
+          "id": "17.2",
+          "title": "Цели UML и чем UML НЕ является",
+          "is_structure": false
+        },
+        {
+          "id": "17.3",
+          "title": "Нотация UML: 4 вида графических элементов (фигуры, линии, значки, надписи)",
+          "is_structure": false
+        },
+        {
+          "id": "17.4",
+          "title": "Применение UML на 3 этапах проектирования ИС (концептуальная, логическая, физическая модели)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "section": "UML и диаграммы",
+      "title": "Типы диаграмм UML",
+      "type": "диаграммы",
+      "volume": "небольшой",
+      "grind": "гигадрочный",
+      "tickets": [
+        15
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": false,
+      "source_files": [
+        "data/tickets/sections/15.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "18.1",
+          "title": "Состав вопроса: дерево групп диаграмм UML (структурные, поведенческие, подгруппа взаимодействия)",
+          "is_structure": true
+        },
+        {
+          "id": "18.2",
+          "title": "Структурные диаграммы UML (классов, объектов, компонентов, составной структуры, пакетов, развёртывания, профилей)",
+          "is_structure": false
+        },
+        {
+          "id": "18.3",
+          "title": "Поведенческие диаграммы UML (прецедентов, деятельности, состояний)",
+          "is_structure": false
+        },
+        {
+          "id": "18.4",
+          "title": "Диаграммы взаимодействия как подгруппа поведенческих (последовательности, коммуникации, обзора взаимодействия, временная)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "section": "UML и диаграммы",
+      "title": "Диаграмма состояний",
+      "type": "диаграммы",
+      "volume": "небольшой",
+      "grind": "фановый",
+      "tickets": [
+        1
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/01.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "19.1",
+          "title": "Назначение диаграммы состояний (State Machine Diagram)",
+          "is_structure": false
+        },
+        {
+          "id": "19.2",
+          "title": "Основные обозначения (состояние, начальное/конечное состояние, переход, событие, сторожевое условие, действие)",
+          "is_structure": false
+        },
+        {
+          "id": "19.3",
+          "title": "Составные состояния и пример диаграммы состояний",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "section": "UML и диаграммы",
+      "title": "Диаграмма классов. Абстрактные классы. Интерфейс. Видимость атрибутов и методов",
+      "type": "диаграммы",
+      "volume": "средний",
+      "grind": "фановый",
+      "tickets": [
+        3
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/03.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "20.1",
+          "title": "Назначение диаграммы классов и структура блока класса (имя, атрибуты, методы)",
+          "is_structure": false
+        },
+        {
+          "id": "20.2",
+          "title": "Отношения на диаграмме классов (ассоциация, агрегация, композиция, наследование, реализация, зависимость)",
+          "is_structure": false
+        },
+        {
+          "id": "20.3",
+          "title": "Абстрактный класс и его обозначение в UML (курсив / {abstract})",
+          "is_structure": false
+        },
+        {
+          "id": "20.4",
+          "title": "Интерфейс и способы его обозначения в UML («interface», «леденец»)",
+          "is_structure": false
+        },
+        {
+          "id": "20.5",
+          "title": "Модификаторы видимости атрибутов и методов (+, -, #, ~)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "section": "UML и диаграммы",
+      "title": "Диаграмма последовательности",
+      "type": "диаграммы",
+      "volume": "средний",
+      "grind": "фановый",
+      "tickets": [
+        10,
+        18,
+        22
+      ],
+      "ticket_frequency_pct": 13.6,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/seq-diagram.typ",
+        "data/tickets/sections/10.typ",
+        "data/tickets/sections/18.typ",
+        "data/tickets/sections/22.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "21.1",
+          "title": "Назначение диаграммы последовательности (Sequence Diagram)",
+          "is_structure": false
+        },
+        {
+          "id": "21.2",
+          "title": "Участники, линия жизни и фокус управления (активация)",
+          "is_structure": false
+        },
+        {
+          "id": "21.3",
+          "title": "Типы сообщений (синхронное, асинхронное, ответное, создание/уничтожение)",
+          "is_structure": false
+        },
+        {
+          "id": "21.4",
+          "title": "Рамки взаимодействия / комбинированные фрагменты (alt, opt, loop, par и др.)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "section": "UML и диаграммы",
+      "title": "Диаграмма составной структуры",
+      "type": "диаграммы",
+      "volume": "небольшой",
+      "grind": "среднедрочный",
+      "tickets": [
+        16
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/16.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "22.1",
+          "title": "Назначение диаграммы составной структуры (Composite Structure Diagram)",
+          "is_structure": false
+        },
+        {
+          "id": "22.2",
+          "title": "Основные элементы нотации (части, порты, коннекторы, предоставляемые и требуемые интерфейсы)",
+          "is_structure": false
+        },
+        {
+          "id": "22.3",
+          "title": "Отличие от диаграммы классов и пример использования",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "section": "UML и диаграммы",
+      "title": "Диаграмма прецедентов (диаграмма вариантов использования). Уровни прецедентов. Нотация диаграмм прецедентов. Прецеденты и сценарии. Отношения включения и расширения",
+      "type": "диаграммы",
+      "volume": "большой",
+      "grind": "среднедрочный",
+      "tickets": [
+        17,
+        20
+      ],
+      "ticket_frequency_pct": 9.1,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/use-case-diagram.typ",
+        "data/tickets/sections/17.typ",
+        "data/tickets/sections/20.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "23.1",
+          "title": "Назначение диаграммы прецедентов и структурные элементы (актор, прецедент, границы системы)",
+          "is_structure": false
+        },
+        {
+          "id": "23.2",
+          "title": "Уровни прецедентов (уровень моря / пользовательский, выше и ниже уровня моря) с примерами",
+          "is_structure": false
+        },
+        {
+          "id": "23.3",
+          "title": "Связи на диаграмме: ассоциация, обобщение, «include» (включение) vs «extend» (расширение)",
+          "is_structure": false
+        },
+        {
+          "id": "23.4",
+          "title": "Прецеденты и сценарии (основной и альтернативные потоки, предусловие, гарантия, триггер)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "section": "UML и диаграммы",
+      "title": "Диаграмма деятельности. Составные активности",
+      "type": "диаграммы",
+      "volume": "средний",
+      "grind": "фановый",
+      "tickets": [
+        19,
+        21
+      ],
+      "ticket_frequency_pct": 9.1,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/activity-diagram.typ",
+        "data/tickets/sections/19.typ",
+        "data/tickets/sections/21.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "24.1",
+          "title": "Назначение диаграммы деятельности (Activity Diagram)",
+          "is_structure": false
+        },
+        {
+          "id": "24.2",
+          "title": "Базовые узлы нотации (действие, поток управления, старт, финал активности, финал потока)",
+          "is_structure": false
+        },
+        {
+          "id": "24.3",
+          "title": "Ветвление и параллелизм (решение/соединение — ромбы, разделение/слияние — толстые черты)",
+          "is_structure": false
+        },
+        {
+          "id": "24.4",
+          "title": "Плавательные дорожки (swimlanes) и траектория объекта",
+          "is_structure": false
+        },
+        {
+          "id": "24.5",
+          "title": "Составные активности (декомпозиция крупного шага)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "section": "Паттерны и антипаттерны проектирования",
+      "title": "Состав паттерна проектирования. Классификация паттернов",
+      "type": "паттерны",
+      "volume": "небольшой",
+      "grind": "среднедрочный",
+      "tickets": [
+        16
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/16.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "25.1",
+          "title": "Определение паттерна проектирования и его состав (имя, задача, решение, последствия)",
+          "is_structure": false
+        },
+        {
+          "id": "25.2",
+          "title": "Классификация паттернов по уровню абстракции / области применения и по назначению (порождающие, структурные, поведенческие)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "section": "Паттерны и антипаттерны проектирования",
+      "title": "Порождающие шаблоны проектирования. Структурные шаблоны проектирования. Поведенческие шаблоны",
+      "type": "паттерны",
+      "volume": "небольшой",
+      "grind": "среднедрочный",
+      "tickets": [
+        19
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/19.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "26.1",
+          "title": "Порождающие шаблоны: назначение и список представителей (Абстрактная фабрика, Фабричный метод, Одиночка и др.)",
+          "is_structure": false
+        },
+        {
+          "id": "26.2",
+          "title": "Структурные шаблоны: назначение и список представителей (Адаптер, Компоновщик, Декоратор, Фасад, Заместитель и др.)",
+          "is_structure": false
+        },
+        {
+          "id": "26.3",
+          "title": "Поведенческие шаблоны: назначение и список представителей (Команда, Итератор, Состояние, Стратегия, Наблюдатель, Шаблонный метод и др.)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "section": "Паттерны и антипаттерны проектирования",
+      "title": "Антипаттерны. Составные (архитектурные) паттерны",
+      "type": "паттерны",
+      "volume": "большой",
+      "grind": "среднедрочный",
+      "tickets": [
+        18
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": false,
+      "source_files": [
+        "data/tickets/sections/18.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "27.1",
+          "title": "Состав вопроса: антипаттерны + какие составные паттерны разбираются (MVC, MVP, MVVM)",
+          "is_structure": true
+        },
+        {
+          "id": "27.2",
+          "title": "Понятие антипаттерна, зачем их изучают, роль рефакторинга",
+          "is_structure": false
+        },
+        {
+          "id": "27.3",
+          "title": "Примеры антипаттернов (5–7 ключевых: Blob, Lava Flow, Golden Hammer, Spaghetti Code, Cut-and-Paste, Vendor Lock-In и др.)",
+          "is_structure": false
+        },
+        {
+          "id": "27.4",
+          "title": "Понятие составного паттерна и разбор MVC (роли + из каких GoF-паттернов состоит)",
+          "is_structure": false
+        },
+        {
+          "id": "27.5",
+          "title": "MVP (Model-View-Presenter): отличия от MVC и пример",
+          "is_structure": false
+        },
+        {
+          "id": "27.6",
+          "title": "MVVM (Model-View-ViewModel): привязка данных (data binding), отличия от MVP/MVC и пример",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "section": "Паттерны и антипаттерны проектирования",
+      "title": "Паттерн «Команда». Пример решаемой на основе данного шаблона задачи",
+      "type": "паттерны",
+      "volume": "средний",
+      "grind": "среднедрочный",
+      "tickets": [
+        2
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/02.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "28.1",
+          "title": "Категория (поведенческий), суть и решаемая проблема",
+          "is_structure": false
+        },
+        {
+          "id": "28.2",
+          "title": "Структура и участники (Command, ConcreteCommand, Invoker, Receiver, Client)",
+          "is_structure": false
+        },
+        {
+          "id": "28.3",
+          "title": "Пример решаемой задачи (кнопки/меню, очередь запросов, undo/redo)",
+          "is_structure": false
+        },
+        {
+          "id": "28.4",
+          "title": "Преимущества и недостатки",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "section": "Паттерны и антипаттерны проектирования",
+      "title": "Паттерн «Стратегия». Пример решаемой на основе данного шаблона задачи",
+      "type": "паттерны",
+      "volume": "средний",
+      "grind": "фановый",
+      "tickets": [
+        4
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/04.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "29.1",
+          "title": "Категория (поведенческий), суть и решаемая проблема",
+          "is_structure": false
+        },
+        {
+          "id": "29.2",
+          "title": "Структура и участники (Context, Strategy, ConcreteStrategy)",
+          "is_structure": false
+        },
+        {
+          "id": "29.3",
+          "title": "Пример решаемой задачи (выбор маршрута/сортировки/оплаты на лету)",
+          "is_structure": false
+        },
+        {
+          "id": "29.4",
+          "title": "Преимущества и недостатки",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "section": "Паттерны и антипаттерны проектирования",
+      "title": "Паттерн «Фабричный метод». Пример решаемой на основе данного шаблона задачи",
+      "type": "паттерны",
+      "volume": "средний",
+      "grind": "среднедрочный",
+      "tickets": [
+        5
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/05.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "30.1",
+          "title": "Категория (порождающий), суть и решаемая проблема",
+          "is_structure": false
+        },
+        {
+          "id": "30.2",
+          "title": "Структура и участники (Product, ConcreteProduct, Creator, ConcreteCreator)",
+          "is_structure": false
+        },
+        {
+          "id": "30.3",
+          "title": "Пример решаемой задачи (логистика / создание разных видов транспорта или UI-кнопок)",
+          "is_structure": false
+        },
+        {
+          "id": "30.4",
+          "title": "Преимущества и недостатки",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "section": "Паттерны и антипаттерны проектирования",
+      "title": "Паттерн «Состояние». Пример решаемой на основе данного шаблона задачи",
+      "type": "паттерны",
+      "volume": "средний",
+      "grind": "среднедрочный",
+      "tickets": [
+        6
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/06.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "31.1",
+          "title": "Категория (поведенческий), суть и отличие от паттерна «Стратегия»",
+          "is_structure": false
+        },
+        {
+          "id": "31.2",
+          "title": "Структура и участники (Context, State, ConcreteState)",
+          "is_structure": false
+        },
+        {
+          "id": "31.3",
+          "title": "Пример решаемой задачи (конечный автомат: документ / плеер / заказ)",
+          "is_structure": false
+        },
+        {
+          "id": "31.4",
+          "title": "Преимущества и недостатки",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "section": "Паттерны и антипаттерны проектирования",
+      "title": "Паттерн «Наблюдатель». Пример решаемой на основе данного шаблона задачи",
+      "type": "паттерны",
+      "volume": "средний",
+      "grind": "фановый",
+      "tickets": [
+        7
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/07.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "32.1",
+          "title": "Категория (поведенческий), суть и механизм подписки/уведомления",
+          "is_structure": false
+        },
+        {
+          "id": "32.2",
+          "title": "Структура и участники (Publisher/Subject, Subscriber/Observer, ConcreteSubscriber)",
+          "is_structure": false
+        },
+        {
+          "id": "32.3",
+          "title": "Пример решаемой задачи (подписка на события / уведомления о поступлении товара)",
+          "is_structure": false
+        },
+        {
+          "id": "32.4",
+          "title": "Преимущества и недостатки",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "section": "Паттерны и антипаттерны проектирования",
+      "title": "Паттерн «Адаптер». Пример решаемой на основе данного шаблона задачи",
+      "type": "паттерны",
+      "volume": "средний",
+      "grind": "фановый",
+      "tickets": [
+        8
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/08.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "33.1",
+          "title": "Категория (структурный), суть и решаемая проблема",
+          "is_structure": false
+        },
+        {
+          "id": "33.2",
+          "title": "Структура и участники (Client, Client Interface, Service, Adapter)",
+          "is_structure": false
+        },
+        {
+          "id": "33.3",
+          "title": "Адаптер объектов (композиция) vs Адаптер классов (множественное наследование)",
+          "is_structure": false
+        },
+        {
+          "id": "33.4",
+          "title": "Пример решаемой задачи (квадратный колышек и круглое отверстие / XML→JSON)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "section": "Паттерны и антипаттерны проектирования",
+      "title": "Паттерн «Декоратор». Пример решаемой на основе данного шаблона задачи",
+      "type": "паттерны",
+      "volume": "средний",
+      "grind": "фановый",
+      "tickets": [
+        9
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/09.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "34.1",
+          "title": "Категория (структурный), суть и почему заменяет комбинаторный взрыв наследования",
+          "is_structure": false
+        },
+        {
+          "id": "34.2",
+          "title": "Структура и участники (Component, ConcreteComponent, BaseDecorator, ConcreteDecorator)",
+          "is_structure": false
+        },
+        {
+          "id": "34.3",
+          "title": "Пример решаемой задачи (обёртки потоков / уведомлений / напитков)",
+          "is_structure": false
+        },
+        {
+          "id": "34.4",
+          "title": "Преимущества и недостатки",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "section": "Паттерны и антипаттерны проектирования",
+      "title": "Паттерн «Итератор». Пример решаемой на основе данного шаблона задачи",
+      "type": "паттерны",
+      "volume": "средний",
+      "grind": "фановый",
+      "tickets": [
+        11
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/11.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "35.1",
+          "title": "Категория (поведенческий), суть и решаемая проблема",
+          "is_structure": false
+        },
+        {
+          "id": "35.2",
+          "title": "Структура и участники (Iterator, ConcreteIterator, IterableCollection, ConcreteCollection)",
+          "is_structure": false
+        },
+        {
+          "id": "35.3",
+          "title": "Пример решаемой задачи (обход профилей в социальной сети / графа / дерева)",
+          "is_structure": false
+        },
+        {
+          "id": "35.4",
+          "title": "Преимущества и недостатки",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "section": "Паттерны и антипаттерны проектирования",
+      "title": "Паттерн «Одиночка». Пример решаемой на основе данного шаблона задачи",
+      "type": "паттерны",
+      "volume": "небольшой",
+      "grind": "фановый",
+      "tickets": [
+        12
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/12.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "36.1",
+          "title": "Категория (порождающий), суть и две решаемые задачи (единственный экземпляр + глобальная точка доступа)",
+          "is_structure": false
+        },
+        {
+          "id": "36.2",
+          "title": "Структура (приватный конструктор, статическое поле, статический метод getInstance)",
+          "is_structure": false
+        },
+        {
+          "id": "36.3",
+          "title": "Пример решаемой задачи (подключение к БД / конфиг / логгер)",
+          "is_structure": false
+        },
+        {
+          "id": "36.4",
+          "title": "Преимущества и недостатки (нарушение SRP, сложности тестирования и многопоточности)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "section": "Паттерны и антипаттерны проектирования",
+      "title": "Паттерн «Шаблонный метод». Пример решаемой на основе данного шаблона задачи",
+      "type": "паттерны",
+      "volume": "средний",
+      "grind": "фановый",
+      "tickets": [
+        13
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/13.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "37.1",
+          "title": "Категория (поведенческий), суть и отличие от «Стратегии» (наследование vs композиция)",
+          "is_structure": false
+        },
+        {
+          "id": "37.2",
+          "title": "Структура и участники (AbstractClass с шаблонным методом, шагами и хуками; ConcreteClass)",
+          "is_structure": false
+        },
+        {
+          "id": "37.3",
+          "title": "Пример решаемой задачи (парсинг разных форматов файлов / сборка отчётов)",
+          "is_structure": false
+        },
+        {
+          "id": "37.4",
+          "title": "Преимущества и недостатки",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "section": "Паттерны и антипаттерны проектирования",
+      "title": "Паттерн «Абстрактная фабрика». Пример решаемой на основе данного шаблона задачи",
+      "type": "паттерны",
+      "volume": "средний",
+      "grind": "среднедрочный",
+      "tickets": [
+        14
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/14.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "38.1",
+          "title": "Категория (порождающий), суть и отличие от «Фабричного метода»",
+          "is_structure": false
+        },
+        {
+          "id": "38.2",
+          "title": "Структура и участники (AbstractFactory, ConcreteFactory, AbstractProduct, ConcreteProduct, Client)",
+          "is_structure": false
+        },
+        {
+          "id": "38.3",
+          "title": "Пример решаемой задачи (конфигуратор мебельного салона / кроссплатформенный UI)",
+          "is_structure": false
+        },
+        {
+          "id": "38.4",
+          "title": "Преимущества и недостатки",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "section": "Паттерны и антипаттерны проектирования",
+      "title": "Паттерн «Фасад». Пример решаемой на основе данного шаблона задачи",
+      "type": "паттерны",
+      "volume": "небольшой",
+      "grind": "фановый",
+      "tickets": [
+        15
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/15.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "39.1",
+          "title": "Категория (структурный), суть и решаемая проблема",
+          "is_structure": false
+        },
+        {
+          "id": "39.2",
+          "title": "Структура и участники (Facade, AdditionalFacade, сложная подсистема, Client)",
+          "is_structure": false
+        },
+        {
+          "id": "39.3",
+          "title": "Пример решаемой задачи (конвертер видео / запуск сложной библиотеки одним вызовом)",
+          "is_structure": false
+        },
+        {
+          "id": "39.4",
+          "title": "Преимущества и недостатки (риск превращения в God Object)",
+          "is_structure": false
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "section": "Паттерны и антипаттерны проектирования",
+      "title": "Паттерн «Компоновщик». Пример решаемой на основе данного шаблона задачи",
+      "type": "паттерны",
+      "volume": "средний",
+      "grind": "среднедрочный",
+      "tickets": [
+        17
+      ],
+      "ticket_frequency_pct": 4.5,
+      "structure_deducible": true,
+      "source_files": [
+        "data/tickets/sections/17.typ"
+      ],
+      "subquestions": [
+        {
+          "id": "40.1",
+          "title": "Категория (структурный), суть и работа с древовидными структурами",
+          "is_structure": false
+        },
+        {
+          "id": "40.2",
+          "title": "Структура и участники (Component, Leaf, Composite, Client)",
+          "is_structure": false
+        },
+        {
+          "id": "40.3",
+          "title": "Пример решаемой задачи (коробки и товары / файловая система / графические группы)",
+          "is_structure": false
+        },
+        {
+          "id": "40.4",
+          "title": "Преимущества и недостатки",
+          "is_structure": false
+        }
+      ]
+    }
+  ]
+}
