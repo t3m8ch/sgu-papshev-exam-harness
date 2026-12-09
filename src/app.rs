@@ -3,6 +3,8 @@ use std::path::PathBuf;
 use laravel::foundation::ApplicationBuilder;
 use laravel::prelude::*;
 
+use crate::acp::client::AcpManager;
+use crate::acp::turns::TurnRegistry;
 use crate::routes;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -14,6 +16,13 @@ pub fn data_dir() -> PathBuf {
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
+        .with_services(|app| {
+            app.singleton(async |_| {
+                let cwd = laravel::config().app.base_path.clone();
+                Ok(AcpManager::from_env(cwd))
+            });
+            app.instance(TurnRegistry::default());
+        })
         .with_routing(|routing, _| {
             routing.web(routes::web::routes).health("/up");
         })
