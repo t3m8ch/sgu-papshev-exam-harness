@@ -1,0 +1,253 @@
+use std::collections::HashMap;
+
+use chrono::Utc;
+use laravel::db;
+
+use crate::db::models::{
+    AcpMessageRow, AcpSessionRow, QuestionRow, QuestionWithSubs, StudyEventRow, SubquestionRow,
+};
+
+pub async fn list_questions_with_subs() -> laravel::Result<Vec<QuestionWithSubs>> {
+    let q_rows: Vec<QuestionRow> = db::query!(
+        "SELECT id, section, title, question_type, volume, grind, tickets_json, ticket_count, structure_deducible, source_files_json
+         FROM questions
+         ORDER BY id ASC"
+    )
+    .select_as()
+    .await?;
+
+    let s_rows: Vec<SubquestionRow> = db::query!(
+        "SELECT id, question_id, sort_order, global_order, title, is_structure, familiarity, study_count, last_studied_at
+         FROM subquestions
+         ORDER BY question_id ASC, sort_order ASC"
+    )
+    .select_as()
+    .await?;
+
+    let mut subs_by_q: HashMap<i64, Vec<SubquestionRow>> = HashMap::new();
+    for sub in s_rows {
+        subs_by_q.entry(sub.question_id).or_default().push(sub);
+    }
+
+    Ok(q_rows
+        .into_iter()
+        .map(|row| {
+            let subs = subs_by_q.remove(&row.id).unwrap_or_default();
+            QuestionWithSubs::from_row_and_subs(row, subs)
+        })
+        .collect())
+}
+
+pub async fn get_question_with_subs(question_id: i64) -> laravel::Result<Option<QuestionWithSubs>> {
+    let row: Option<QuestionRow> = db::query!(
+        "SELECT id, section, title, question_type, volume, grind, tickets_json, ticket_count, structure_deducible, source_files_json
+         FROM questions
+         WHERE id = {question_id}"
+    )
+    .select_one_as()
+    .await?;
+
+    let Some(row) = row else {
+        return Ok(None);
+    };
+
+    let subs: Vec<SubquestionRow> = db::query!(
+        "SELECT id, question_id, sort_order, global_order, title, is_structure, familiarity, study_count, last_studied_at
+         FROM subquestions
+         WHERE question_id = {question_id}
+         ORDER BY sort_order ASC"
+    )
+    .select_as()
+    .await?;
+
+    Ok(Some(QuestionWithSubs::from_row_and_subs(row, subs)))
+}
+
+pub async fn update_subquestion_familiarity(
+    subquestion_id: &str,
+    new_level: i64,
+) -> laravel::Result<Option<SubquestionRow>> {
+    let clamped = new_level.clamp(0, 2);
+    let now_str = Utc::now().to_rfc3339();
+
+    db::transaction(async move |tx| {
+        let existing: Option<SubquestionRow> = db::query!(
+            tx,
+            "SELECT id, question_id, sort_order, global_order, title, is_structure, familiarity, study_count, last_studied_at
+             FROM subquestions
+             WHERE id = {subquestion_id}"
+        )
+        .select_one_as()
+        .await?;
+
+        let Some(existing) = existing else {
+            return Ok(None);
+        };
+
+        let old_level = existing.familiarity;
+        let qid = existing.question_id;
+        let new_count = if clamped > 0 {
+            existing.study_count + 1
+        } else {
+            existing.study_count
+        };
+
+        db::query!(
+            tx,
+            "UPDATE subquestions
+             SET familiarity = {clamped}, study_count = {new_count}, last_studied_at = {now_str}
+             WHERE id = {subquestion_id}"
+        )
+        .update()
+        .await?;
+
+        let event_type = "familiarity_change";
+        db::query!(
+            tx,
+            "INSERT INTO study_events (question_id, subquestion_id, event_type, old_level, new_level, created_at)
+             VALUES ({qid}, {subquestion_id}, {event_type}, {old_level}, {clamped}, {now_str})"
+        )
+        .insert()
+        .await?;
+
+        let updated: Option<SubquestionRow> = db::query!(
+            tx,
+            "SELECT id, question_id, sort_order, global_order, title, is_structure, familiarity, study_count, last_studied_at
+             FROM subquestions
+             WHERE id = {subquestion_id}"
+        )
+        .select_one_as()
+        .await?;
+
+        Ok(updated)
+    })
+    .await
+}
+
+pub async fn record_study_event(
+    question_id: i64,
+    subquestion_id: Option<&str>,
+    event_type: &str,
+    old_level: Option<i64>,
+    new_level: Option<i64>,
+) -> laravel::Result<()> {
+    let now_str = Utc::now().to_rfc3339();
+    db::query!(
+        "INSERT INTO study_events (question_id, subquestion_id, event_type, old_level, new_level, created_at)
+         VALUES ({question_id}, {subquestion_id}, {event_type}, {old_level}, {new_level}, {now_str})"
+    )
+    .insert()
+    .await?;
+    Ok(())
+}
+
+pub async fn recent_study_events(limit: i64) -> laravel::Result<Vec<StudyEventRow>> {
+    db::query!(
+        "SELECT id, question_id, subquestion_id, event_type, old_level, new_level, created_at
+         FROM study_events
+         ORDER BY id DESC
+         LIMIT {limit}"
+    )
+    .select_as()
+    .await
+}
+
+pub async fn create_acp_session(
+    id: &str,
+    question_id: i64,
+    subquestion_id: Option<&str>,
+    mode: &str,
+    acp_session_id: Option<&str>,
+) -> laravel::Result<AcpSessionRow> {
+    let now_str = Utc::now().to_rfc3339();
+    db::query!(
+        "INSERT INTO acp_sessions (id, question_id, subquestion_id, mode, acp_session_id, created_at, updated_at)
+         VALUES ({id}, {question_id}, {subquestion_id}, {mode}, {acp_session_id}, {now_str}, {now_str})"
+    )
+    .insert()
+    .await?;
+
+    Ok(AcpSessionRow {
+        id: id.to_string(),
+        question_id,
+        subquestion_id: subquestion_id.map(str::to_string),
+        mode: mode.to_string(),
+        acp_session_id: acp_session_id.map(str::to_string),
+        created_at: now_str.clone(),
+        updated_at: now_str,
+    })
+}
+
+pub async fn update_acp_external_session_id(id: &str, acp_session_id: &str) -> laravel::Result<()> {
+    let now_str = Utc::now().to_rfc3339();
+    db::query!(
+        "UPDATE acp_sessions
+         SET acp_session_id = {acp_session_id}, updated_at = {now_str}
+         WHERE id = {id}"
+    )
+    .update()
+    .await?;
+    Ok(())
+}
+
+pub async fn get_acp_session(id: &str) -> laravel::Result<Option<AcpSessionRow>> {
+    db::query!(
+        "SELECT id, question_id, subquestion_id, mode, acp_session_id, created_at, updated_at
+         FROM acp_sessions
+         WHERE id = {id}"
+    )
+    .select_one_as()
+    .await
+}
+
+pub async fn list_acp_sessions_for_question(question_id: i64) -> laravel::Result<Vec<AcpSessionRow>> {
+    db::query!(
+        "SELECT id, question_id, subquestion_id, mode, acp_session_id, created_at, updated_at
+         FROM acp_sessions
+         WHERE question_id = {question_id}
+         ORDER BY updated_at DESC
+         LIMIT 10"
+    )
+    .select_as()
+    .await
+}
+
+pub async fn append_acp_message(
+    session_id: &str,
+    role: &str,
+    content: &str,
+) -> laravel::Result<AcpMessageRow> {
+    let now_str = Utc::now().to_rfc3339();
+    let msg_id = db::query!(
+        "INSERT INTO acp_messages (session_id, role, content, created_at)
+         VALUES ({session_id}, {role}, {content}, {now_str})"
+    )
+    .insert_returning_id()
+    .await?
+    .unwrap_or(0);
+
+    db::query!(
+        "UPDATE acp_sessions SET updated_at = {now_str} WHERE id = {session_id}"
+    )
+    .update()
+    .await?;
+
+    Ok(AcpMessageRow {
+        id: msg_id,
+        session_id: session_id.to_string(),
+        role: role.to_string(),
+        content: content.to_string(),
+        created_at: now_str,
+    })
+}
+
+pub async fn list_acp_messages(session_id: &str) -> laravel::Result<Vec<AcpMessageRow>> {
+    db::query!(
+        "SELECT id, session_id, role, content, created_at
+         FROM acp_messages
+         WHERE session_id = {session_id}
+         ORDER BY id ASC"
+    )
+    .select_as()
+    .await
+}
