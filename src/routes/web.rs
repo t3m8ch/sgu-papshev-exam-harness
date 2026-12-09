@@ -1,9 +1,31 @@
 use laravel::prelude::*;
 
-async fn home() -> &'static str {
-    "SGU Exam Harness"
-}
+use crate::http::handlers::{ai, dashboard, questions, settings, tickets};
 
 pub fn routes(route: &mut Router) {
-    route.get("/", home);
+    // Dashboard & smart queue
+    route.get("/", dashboard::index);
+    route.get("/partials/queue", dashboard::queue_partial);
+    route.post("/queue/skip/{id}", dashboard::skip_question);
+
+    // Catalog, study workspace, familiarity tracking, and ticket images
+    route.get("/questions", questions::index);
+    route.get("/questions/{id}", questions::show);
+    route.post("/subquestions/{id}/familiarity", questions::update_familiarity);
+    route.get("/ticket-images/{filename}", questions::ticket_image);
+
+    // 22 Exam tickets & random ticket picker
+    route.get("/tickets", tickets::index);
+    route.get("/tickets/random", tickets::random_ticket);
+
+    // ACP Antigravity integration & SSE streaming
+    route.get("/acp/status", ai::status);
+    route.post("/questions/{id}/ai/start", ai::start_session);
+    route.get("/questions/{id}/ai/session/{session_id}", ai::load_session);
+    route.post("/ai/sessions/{session_id}/messages", ai::send_message);
+    route.get("/ai/turns/{turn_id}/stream", ai::stream_turn);
+
+    // Export & reset
+    route.get("/export/familiarity.json", settings::export_familiarity);
+    route.post("/settings/reset-familiarity", settings::reset_familiarity);
 }

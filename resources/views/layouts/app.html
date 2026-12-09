@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="workbench">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Подготовка к экзамену — СГУ{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Literata:opsz,wght@7..72,600;7..72,700&family=Onest:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/assets/app.css" />
+  <script src="/assets/htmx.min.js"></script>
+  <script>
+    (function () {
+      const saved = localStorage.getItem("harness-theme");
+      if (saved === "workbench" || saved === "workbench-dark") {
+        document.documentElement.setAttribute("data-theme", saved);
+      } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.documentElement.setAttribute("data-theme", "workbench-dark");
+      }
+    })();
+  </script>
+</head>
+<body class="text-base-content antialiased selection:bg-primary/20" hx-headers='{"X-CSRF-TOKEN": "{{ csrf_token() }}"}'>
+  <header class="sticky top-0 z-30 border-b border-base-300/80 bg-base-100/90 backdrop-blur-md">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div class="flex items-center gap-4">
+        <a href="/" class="flex items-center gap-2.5 group">
+          <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-content font-display font-bold text-lg shadow-sm group-hover:scale-105 transition-transform">
+            П
+          </div>
+          <div>
+            <div class="font-display text-base font-bold leading-tight">Папшев · Экзамен ИС</div>
+            <div class="text-[11px] opacity-65 tabular-nums">22 билета · 40 вопросов · 165 подвопросов</div>
+          </div>
+        </a>
+
+        <nav class="hidden md:flex items-center gap-1 ml-2">
+          <a href="/" class="btn btn-sm {% if nav_active == 'dashboard' %}btn-primary{% else %}btn-ghost{% endif %}">
+            Подготовка
+          </a>
+          <a href="/questions" class="btn btn-sm {% if nav_active == 'catalog' %}btn-primary{% else %}btn-ghost{% endif %}">
+            Каталог (40)
+          </a>
+          <a href="/tickets" class="btn btn-sm {% if nav_active == 'tickets' %}btn-primary{% else %}btn-ghost{% endif %}">
+            Билеты (22)
+          </a>
+        </nav>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <div
+          id="acp-status-pill"
+          hx-get="/acp/status"
+          hx-trigger="load"
+          hx-swap="outerHTML"
+          class="badge badge-outline gap-1.5 py-3 px-3 text-xs opacity-75"
+        >
+          <span class="loading loading-dots loading-xs"></span>
+          <span>ACP проверка…</span>
+        </div>
+
+        <div class="dropdown dropdown-end">
+          <div tabindex="0" role="button" class="btn btn-sm btn-ghost border border-base-300">
+            Данные
+          </div>
+          <ul tabindex="0" class="dropdown-content menu bg-base-100 rounded-box z-40 mt-2 w-60 p-2 shadow-lg border border-base-300">
+            <li>
+              <a href="/export/familiarity.json" download="familiarity.json">
+                Экспорт familiarity.json
+              </a>
+            </li>
+            <li>
+              <button type="button" class="text-error" onclick="document.getElementById('reset-modal').showModal()">
+                Сбросить прогресс к базе
+              </button>
+            </li>
+          </ul>
+        </div>
+
+        <button
+          type="button"
+          id="theme-toggle"
+          onclick="toggleTheme()"
+          class="btn btn-sm btn-ghost border border-base-300"
+          title="Переключить тему"
+        >
+          Тема
+        </button>
+      </div>
+    </div>
+
+    <div class="flex md:hidden border-t border-base-300/60 px-4 py-1.5 gap-1 bg-base-200/40">
+      <a href="/" class="btn btn-xs flex-1 {% if nav_active == 'dashboard' %}btn-primary{% else %}btn-ghost{% endif %}">Подготовка</a>
+      <a href="/questions" class="btn btn-xs flex-1 {% if nav_active == 'catalog' %}btn-primary{% else %}btn-ghost{% endif %}">Каталог</a>
+      <a href="/tickets" class="btn btn-xs flex-1 {% if nav_active == 'tickets' %}btn-primary{% else %}btn-ghost{% endif %}">Билеты</a>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+    {% block content %}{% endblock %}
+  </main>
+
+  <dialog id="diagram-modal" class="modal">
+    <div class="modal-box max-w-5xl bg-base-100 p-4">
+      <div class="flex justify-between items-center mb-2">
+        <span class="text-xs font-semibold uppercase tracking-wider opacity-60">Просмотр схемы</span>
+        <form method="dialog">
+          <button class="btn btn-sm btn-circle btn-ghost">✕</button>
+        </form>
+      </div>
+      <img id="diagram-modal-img" src="" alt="Схема" class="mx-auto max-h-[80vh] w-auto rounded-lg bg-white p-2" />
+    </div>
+    <form method="dialog" class="modal-backdrop">
+      <button>close</button>
+    </form>
+  </dialog>
+
+  <dialog id="reset-modal" class="modal">
+    <div class="modal-box">
+      <h3 class="font-display text-lg font-bold">Сбросить разметку изученности?</h3>
+      <p class="py-3 text-sm opacity-80">
+        Все 165 подвопросов вернутся к исходному срезу из <code>data/familiarity.json</code> (поверхностно+ 39%, глубоко 21%). История AI-диалогов сохранится.
+      </p>
+      <div class="modal-action">
+        <form method="dialog">
+          <button class="btn btn-sm btn-ghost">Отмена</button>
+        </form>
+        <form method="POST" action="/settings/reset-familiarity">
+          {{ csrf_field() }}
+          <button type="submit" class="btn btn-sm btn-error">Сбросить</button>
+        </form>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop">
+      <button>close</button>
+    </form>
+  </dialog>
+
+  <script>
+    function toggleTheme() {
+      const html = document.documentElement;
+      const next = html.getAttribute("data-theme") === "workbench-dark" ? "workbench" : "workbench-dark";
+      html.setAttribute("data-theme", next);
+      localStorage.setItem("harness-theme", next);
+    }
+
+    function openDiagramModal(src) {
+      const img = document.getElementById("diagram-modal-img");
+      const dlg = document.getElementById("diagram-modal");
+      if (img && dlg) {
+        img.src = src;
+        dlg.showModal();
+      }
+    }
+
+    function initAcpStreams(root) {
+      const scope = root || document;
+      const nodes = scope.querySelectorAll("[data-acp-stream-url]:not([data-acp-bound])");
+      nodes.forEach((node) => {
+        node.setAttribute("data-acp-bound", "1");
+        const url = node.getAttribute("data-acp-stream-url");
+        const target = node.querySelector("[data-stream-body]");
+        const statusEl = node.querySelector("[data-stream-status]");
+        if (!url || !target) return;
+
+        let buffer = "";
+        const es = new EventSource(url);
+
+        const scrollBottom = () => {
+          const log = node.closest("#ai-chat-log");
+          if (log) log.scrollTop = log.scrollHeight;
+        };
+
+        es.addEventListener("status", (ev) => {
+          try {
+            const data = JSON.parse(ev.data);
+            if (statusEl && data.label) statusEl.textContent = data.label;
+          } catch (_) {}
+        });
+
+        es.addEventListener("chunk", (ev) => {
+          try {
+            const data = JSON.parse(ev.data);
+            if (data.text) {
+              buffer += data.text;
+              target.textContent = buffer;
+              scrollBottom();
+            }
+          } catch (_) {}
+        });
+
+        es.addEventListener("done", (ev) => {
+          try {
+            const data = JSON.parse(ev.data);
+            if (data.html) {
+              target.innerHTML = data.html;
+            }
+          } catch (_) {}
+          if (statusEl) statusEl.remove();
+          es.close();
+          scrollBottom();
+        });
+
+        es.addEventListener("turn_error", (ev) => {
+          try {
+            const data = JSON.parse(ev.data);
+            target.innerHTML = '<div class="alert alert-error text-xs py-2">' + (data.error || "Ошибка ACP") + "</div>";
+          } catch (_) {}
+          if (statusEl) statusEl.remove();
+          es.close();
+        });
+
+        es.onerror = () => {
+          if (es.readyState === EventSource.CLOSED) return;
+          if (statusEl) statusEl.textContent = "Соединение прервано";
+          es.close();
+        };
+      });
+    }
+
+    document.addEventListener("DOMContentLoaded", () => initAcpStreams(document));
+    document.body.addEventListener("htmx:afterSwap", (ev) => initAcpStreams(ev.target));
+    document.body.addEventListener("htmx:oobAfterSwap", (ev) => initAcpStreams(ev.target));
+  </script>
+</body>
+</html>

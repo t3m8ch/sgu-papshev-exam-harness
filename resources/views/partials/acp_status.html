@@ -1,0 +1,11 @@
+<div
+  id="acp-status-pill"
+  class="badge gap-1.5 py-3 px-3 text-xs {% if connected %}badge-success badge-soft border border-success/30{% else %}badge-warning badge-soft border border-warning/30{% endif %}"
+  title="{{ detail }}"
+>
+  <span class="h-2 w-2 rounded-full {% if connected %}bg-success{% else %}bg-warning{% endif %}"></span>
+  <span class="font-medium">{{ label }}</span>
+  {% if connected %}
+    <span class="opacity-70 font-mono text-[10px]">{{ detail }}</span>
+  {% endif %}
+</div>

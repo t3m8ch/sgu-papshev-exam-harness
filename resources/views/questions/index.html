@@ -1,0 +1,66 @@
+{% extends "layouts.app" %}
+
+{% block title %}Каталог вопросов (40) — Папшев · Экзамен ИС{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+  {% include "partials.coverage_bars" %}
+
+  <section class="rounded-2xl border border-base-300 bg-base-100 p-4 sm:p-5 space-y-4">
+    <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+      <h1 class="font-display text-2xl font-bold">Каталог всех 40 вопросов</h1>
+      <span class="text-xs opacity-65">Фильтрация по статическим признакам и уровню знакомства</span>
+    </div>
+
+    <form
+      hx-get="/questions"
+      hx-target="#catalog-results"
+      hx-swap="outerHTML"
+      hx-trigger="keyup changed delay:220ms from:#search-input, change"
+      hx-push-url="true"
+      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5"
+    >
+      <input
+        id="search-input"
+        type="search"
+        name="q"
+        value="{{ filter.q }}"
+        placeholder="Поиск по названию или №…"
+        class="input input-sm input-bordered lg:col-span-2 bg-base-100"
+      />
+
+      <select name="question_type" class="select select-sm select-bordered bg-base-100">
+        <option value="">Все типы (5)</option>
+        <option value="паттерны" {% if filter.question_type == 'паттерны' %}selected{% endif %}>паттерны</option>
+        <option value="термины" {% if filter.question_type == 'термины' %}selected{% endif %}>термины</option>
+        <option value="диаграммы" {% if filter.question_type == 'диаграммы' %}selected{% endif %}>диаграммы</option>
+        <option value="принципы" {% if filter.question_type == 'принципы' %}selected{% endif %}>принципы</option>
+        <option value="формальные стандарты" {% if filter.question_type == 'формальные стандарты' %}selected{% endif %}>формальные стандарты</option>
+      </select>
+
+      <select name="grind" class="select select-sm select-bordered bg-base-100">
+        <option value="">Любая дрочность</option>
+        <option value="фановый" {% if filter.grind == 'фановый' %}selected{% endif %}>фановый</option>
+        <option value="среднедрочный" {% if filter.grind == 'среднедрочный' %}selected{% endif %}>среднедрочный</option>
+        <option value="гигадрочный" {% if filter.grind == 'гигадрочный' %}selected{% endif %}>гигадрочный</option>
+      </select>
+
+      <select name="status" class="select select-sm select-bordered bg-base-100">
+        <option value="">Любой статус</option>
+        <option value="не знаком" {% if filter.status == 'не знаком' %}selected{% endif %}>не знаком</option>
+        <option value="поверхностно" {% if filter.status == 'поверхностно' %}selected{% endif %}>поверхностно</option>
+        <option value="глубоко" {% if filter.status == 'глубоко' %}selected{% endif %}>глубоко</option>
+      </select>
+
+      <select name="sort" class="select select-sm select-bordered bg-base-100">
+        <option value="id" {% if filter.sort == 'id' or filter.sort == '' %}selected{% endif %}>Сорт: № вопроса</option>
+        <option value="freq" {% if filter.sort == 'freq' %}selected{% endif %}>Сорт: частота в билетах</option>
+        <option value="grind" {% if filter.sort == 'grind' %}selected{% endif %}>Сорт: дрочность</option>
+        <option value="progress" {% if filter.sort == 'progress' %}selected{% endif %}>Сорт: наименьший прогресс</option>
+      </select>
+    </form>
+  </section>
+
+  {% include "partials.catalog_list" %}
+</div>
+{% endblock %}

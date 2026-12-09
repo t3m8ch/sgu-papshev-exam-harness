@@ -1,0 +1,62 @@
+<div id="catalog-results" class="space-y-3">
+  <div class="flex items-center justify-between text-xs opacity-70 px-1">
+    <span>Найдено вопросов: <strong class="font-mono">{{ questions | length }}</strong> из {{ total_all }}</span>
+  </div>
+
+  {% if questions | length == 0 %}
+    <div class="rounded-2xl border border-base-300 bg-base-100 p-8 text-center text-sm opacity-75">
+      По заданным фильтрам вопросы не найдены.
+    </div>
+  {% else %}
+    {% for q in questions %}
+      <article class="rounded-2xl border border-base-300 bg-base-100 p-4 sm:p-5 space-y-3 hover:border-primary/40 transition-colors">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <div class="space-y-1.5 min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <span class="badge badge-outline font-mono font-bold">№{{ q.id }}</span>
+              <span class="badge badge-ghost">{{ q.question_type }}</span>
+              <span class="badge {% if q.grind == 'гигадрочный' %}badge-error badge-soft{% elif q.grind == 'среднедрочный' %}badge-warning badge-soft{% else %}badge-success badge-soft{% endif %}">
+                {{ q.grind }}
+              </span>
+              <span class="badge badge-ghost">{{ q.volume }}</span>
+              <span class="badge badge-ghost font-mono">{{ q.ticket_frequency_pct | round(1) }}% ({{ q.ticket_count }}/22)</span>
+              {% if not q.structure_deducible %}
+                <span class="badge badge-primary badge-soft">нужна структура</span>
+              {% endif %}
+            </div>
+
+            <h3 class="font-display text-lg font-bold leading-snug">
+              <a href="/questions/{{ q.id }}" class="hover:text-primary transition-colors">{{ q.title }}</a>
+            </h3>
+            <div class="text-xs opacity-60">{{ q.section }} · Билеты: {{ q.tickets | join(", ") }}</div>
+          </div>
+
+          <div class="flex flex-col sm:items-end gap-2 shrink-0">
+            <div id="question-progress-{{ q.id }}" class="flex items-center gap-2.5 text-xs font-mono">
+              <span class="badge badge-sm {% if q.status_label == 'глубоко' %}badge-success{% elif q.status_label == 'поверхностно' %}badge-warning{% else %}badge-ghost{% endif %}">
+                {{ q.status_label }}
+              </span>
+              <span class="text-amber-700 dark:text-amber-400">П: {{ q.surf_pct }}%</span>
+              <span class="text-emerald-700 dark:text-emerald-400">Г: {{ q.deep_pct }}%</span>
+            </div>
+            <a href="/questions/{{ q.id }}" class="btn btn-sm btn-primary btn-outline">
+              Открыть конспект + AI
+            </a>
+          </div>
+        </div>
+
+        <details class="collapse collapse-arrow bg-base-200/50 border border-base-300/70 rounded-xl">
+          <summary class="collapse-title text-xs font-medium py-2 min-h-0">
+            Подвопросы ({{ q.total_subs }}) — развернуть для быстрой отметки
+          </summary>
+          <div class="collapse-content space-y-2 pt-1">
+            {% set phase_mode = "auto" %}
+            {% for sub in q.subquestions %}
+              {% include "partials.subquestion_row" %}
+            {% endfor %}
+          </div>
+        </details>
+      </article>
+    {% endfor %}
+  {% endif %}
+</div>

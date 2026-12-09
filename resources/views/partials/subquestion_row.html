@@ -1,0 +1,50 @@
+{% set p_mode = phase_mode | default("auto") %}
+<div
+  id="subq-{{ sub.id }}"
+  class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border px-3 py-2.5 transition-colors {% if sub.familiarity == 2 %}border-emerald-500/35 bg-emerald-500/5{% elif sub.familiarity == 1 %}border-amber-500/35 bg-amber-500/5{% else %}border-base-300 bg-base-100{% endif %}"
+>
+  <div class="flex items-start gap-2 min-w-0">
+    <span class="font-mono text-xs font-semibold opacity-65 shrink-0 mt-0.5">{{ sub.id }}</span>
+    <div class="min-w-0">
+      <div class="flex flex-wrap items-center gap-1.5">
+        {% if sub.is_structure %}
+          <span class="badge badge-xs badge-primary font-semibold">Структура ответа</span>
+        {% endif %}
+        <span class="text-sm leading-snug">{{ sub.title }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="join shrink-0 self-end sm:self-center">
+    <button
+      type="button"
+      hx-post="/subquestions/{{ sub.id }}/familiarity"
+      hx-vals='{"level": 0, "context": "{{ context }}", "phase": "{{ p_mode }}"}'
+      hx-target="#subq-{{ sub.id }}"
+      hx-swap="outerHTML"
+      class="btn btn-xs join-item {% if sub.familiarity == 0 %}btn-neutral{% else %}btn-ghost border border-base-300 opacity-75{% endif %}"
+    >
+      0 · Не знаком
+    </button>
+    <button
+      type="button"
+      hx-post="/subquestions/{{ sub.id }}/familiarity"
+      hx-vals='{"level": 1, "context": "{{ context }}", "phase": "{{ p_mode }}"}'
+      hx-target="#subq-{{ sub.id }}"
+      hx-swap="outerHTML"
+      class="btn btn-xs join-item {% if sub.familiarity == 1 %}btn-warning{% else %}btn-ghost border border-base-300 opacity-75{% endif %}"
+    >
+      1 · Поверхн.
+    </button>
+    <button
+      type="button"
+      hx-post="/subquestions/{{ sub.id }}/familiarity"
+      hx-vals='{"level": 2, "context": "{{ context }}", "phase": "{{ p_mode }}"}'
+      hx-target="#subq-{{ sub.id }}"
+      hx-swap="outerHTML"
+      class="btn btn-xs join-item {% if sub.familiarity == 2 %}btn-success{% else %}btn-ghost border border-base-300 opacity-75{% endif %}"
+    >
+      2 · Глубоко
+    </button>
+  </div>
+</div>

@@ -1,0 +1,30 @@
+<div id="random-ticket-box" class="rounded-2xl border-2 border-primary/40 bg-base-100 p-5 shadow-sm space-y-3">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
+      <span class="badge badge-primary font-mono font-bold">Билет №{{ ticket.number }}</span>
+      <span class="badge badge-sm {% if ticket.status_label == 'глубоко' %}badge-success{% elif ticket.status_label == 'поверхностно' %}badge-warning{% else %}badge-ghost{% endif %}">
+        {{ ticket.status_label }}
+      </span>
+    </div>
+    <div class="text-xs font-mono">
+      <span class="text-amber-700 dark:text-amber-400">П: {{ ticket.surf_pct }}%</span> ·
+      <span class="text-emerald-700 dark:text-emerald-400">Г: {{ ticket.deep_pct }}%</span>
+    </div>
+  </div>
+
+  <div class="space-y-2">
+    {% for q in ticket.questions %}
+      <div class="flex items-center justify-between gap-3 rounded-xl bg-base-200/70 px-3 py-2 border border-base-300/60">
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 text-[11px] opacity-70">
+            <span class="font-mono font-bold">Вопрос №{{ q.id }}</span>
+            <span>· {{ q.question_type }}</span>
+            <span>· {{ q.grind }}</span>
+          </div>
+          <a href="/questions/{{ q.id }}" class="text-sm font-medium hover:text-primary block truncate">{{ q.title }}</a>
+        </div>
+        <a href="/questions/{{ q.id }}" class="btn btn-xs btn-primary shrink-0">Готовить</a>
+      </div>
+    {% endfor %}
+  </div>
+</div>
