@@ -23,6 +23,7 @@ pub fn routes(route: &mut Router) {
     route.post("/questions/{id}/ai/start", ai::start_session);
     route.post("/questions/{id}/ai/ask", ai::ask_question);
     route.get("/questions/{id}/ai/session/{session_id}", ai::load_session);
+    route.post("/questions/{id}/ai/session/{session_id}/clear", ai::clear_session);
     route.post("/ai/sessions/{session_id}/messages", ai::send_message);
     route.get("/ai/turns/{turn_id}/stream", ai::stream_turn);
 

@@ -431,6 +431,18 @@ async fn test_http_routes_and_htmx_familiarity_update(app: Application) {
     assert_eq!(sessions.len(), 1);
     assert_eq!(sessions[0].mode, TutorMode::Ask.as_str());
 
+    // Clear the active session and verify clean empty AI panel + empty DB tables for it
+    let sid = sessions[0].id.clone();
+    app.post(&format!("/questions/1/ai/session/{sid}/clear"))
+        .header("sec-fetch-site", "same-origin")
+        .await
+        .assert_ok()
+        .assert_see("Спросить агента")
+        .assert_dont_see("В чём главное отличие от клиент-серверных?");
+
+    assert!(repo::list_acp_sessions_for_question(1).await.unwrap().is_empty());
+    assert!(repo::list_acp_messages(&sid).await.unwrap().is_empty());
+
     app.get("/tickets")
         .await
         .assert_ok()

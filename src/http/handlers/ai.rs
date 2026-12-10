@@ -13,9 +13,10 @@ use crate::acp::prompts::{
 };
 use crate::acp::protocol::AcpStatus;
 use crate::acp::turns::{TurnRegistry, spawn_acp_turn, sse_for_turn};
+use crate::db::models::AcpSessionRow;
 use crate::db::repo;
 use crate::domain::typst_render::extract_question_notes_text;
-use crate::http::handlers::questions::{render_ai_message, render_ai_messages};
+use crate::http::handlers::questions::{RenderedAiMessage, render_ai_message, render_ai_messages};
 
 #[laravel::input]
 pub struct StartAiInput {
@@ -258,6 +259,29 @@ pub async fn load_session(
             sessions,
             active_session => Some(active_session),
             ai_messages,
+            active_turn_id => Option::<String>::None,
+            selected_sub => "",
+        },
+    ))
+}
+
+pub async fn clear_session(
+    Params((question_id, session_id)): Params<(i64, String)>,
+) -> laravel::Result<View> {
+    let question = repo::get_question_with_subs(question_id)
+        .await?
+        .or_abort(404)?;
+
+    repo::delete_acp_session(question_id, &session_id).await?;
+    let sessions = repo::list_acp_sessions_for_question(question_id).await?;
+
+    Ok(view(
+        "partials.ai_panel",
+        data! {
+            question,
+            sessions,
+            active_session => Option::<AcpSessionRow>::None,
+            ai_messages => Vec::<RenderedAiMessage>::new(),
             active_turn_id => Option::<String>::None,
             selected_sub => "",
         },

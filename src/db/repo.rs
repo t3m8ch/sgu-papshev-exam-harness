@@ -251,3 +251,33 @@ pub async fn list_acp_messages(session_id: &str) -> laravel::Result<Vec<AcpMessa
     .select_as()
     .await
 }
+
+pub async fn delete_acp_session(question_id: i64, session_id: &str) -> laravel::Result<bool> {
+    db::transaction(async move |tx| {
+        let owns: i64 = db::query!(
+            tx,
+            "SELECT COUNT(*) AS cnt FROM acp_sessions WHERE id = {session_id} AND question_id = {question_id}"
+        )
+        .scalar()
+        .await?
+        .unwrap_or(0);
+
+        if owns == 0 {
+            return Ok(false);
+        }
+
+        db::query!(tx, "DELETE FROM acp_messages WHERE session_id = {session_id}")
+            .delete()
+            .await?;
+
+        let deleted = db::query!(
+            tx,
+            "DELETE FROM acp_sessions WHERE id = {session_id} AND question_id = {question_id}"
+        )
+        .delete()
+        .await?;
+
+        Ok(deleted > 0)
+    })
+    .await
+}

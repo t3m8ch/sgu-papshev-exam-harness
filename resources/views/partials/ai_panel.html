@@ -9,6 +9,18 @@
       <h3 class="font-display text-lg font-bold leading-snug">AI-тренажёр</h3>
       <p class="text-xs opacity-65 mt-0.5">Antigravity ACP · по конспекту билета</p>
     </div>
+    {% if active_session %}
+      <button
+        type="button"
+        hx-post="/questions/{{ question.id }}/ai/session/{{ active_session.id }}/clear"
+        hx-target="#ai-panel"
+        hx-swap="outerHTML"
+        class="btn btn-xs btn-ghost opacity-65 hover:opacity-100 hover:text-error shrink-0"
+        title="Очистить текущий диалог"
+      >
+        Очистить
+      </button>
+    {% endif %}
   </div>
 
   <!-- Выбор подвопроса и режимы тренировки -->
