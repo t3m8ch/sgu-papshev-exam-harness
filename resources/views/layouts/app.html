@@ -137,6 +137,15 @@
     </form>
   </dialog>
 
+  <button
+    id="ai-chat-quote-fab"
+    type="button"
+    class="hidden fixed z-[60] btn btn-xs btn-primary shadow-lg gap-1"
+    title="Цитировать выделенный фрагмент ответа ИИ"
+  >
+    ↩ Цитировать
+  </button>
+
   <script>
     async function copyAiMarkdown(btn) {
       const chat = btn.closest(".chat");
@@ -163,6 +172,157 @@
           btn.textContent = prev;
         }, 1500);
       } catch (_) {}
+    }
+
+    function toggleAiSessionsDrawer(force) {
+      const drawer = document.getElementById("ai-sessions-drawer");
+      if (!drawer) return;
+      if (typeof force === "boolean") {
+        drawer.classList.toggle("hidden", !force);
+      } else {
+        drawer.classList.toggle("hidden");
+      }
+    }
+
+    function setReplyQuote(text, msgId) {
+      const clean = (text || "").trim().slice(0, 1500);
+      if (!clean) return;
+      const bar = document.getElementById("ai-reply-quote-bar");
+      const preview = document.getElementById("ai-reply-quote-preview");
+      const quoteInput = document.getElementById("ai-reply-quote-input");
+      const msgIdInput = document.getElementById("ai-reply-quote-msg-id");
+      const replyInput = document.getElementById("ai-reply-input");
+      if (!bar || !preview || !quoteInput || !msgIdInput) return;
+
+      quoteInput.value = clean;
+      msgIdInput.value = msgId ? String(msgId) : "";
+      preview.textContent = clean;
+      bar.classList.remove("hidden");
+      if (replyInput) replyInput.focus();
+    }
+
+    function clearReplyQuote() {
+      const bar = document.getElementById("ai-reply-quote-bar");
+      const preview = document.getElementById("ai-reply-quote-preview");
+      const quoteInput = document.getElementById("ai-reply-quote-input");
+      const msgIdInput = document.getElementById("ai-reply-quote-msg-id");
+      if (quoteInput) quoteInput.value = "";
+      if (msgIdInput) msgIdInput.value = "";
+      if (preview) preview.textContent = "";
+      if (bar) bar.classList.add("hidden");
+    }
+
+    function quoteAiMessage(btn) {
+      const chat = btn.closest(".chat[data-ai-msg-id]");
+      if (!chat) return;
+      const msgId = chat.getAttribute("data-ai-msg-id");
+      const bubble = chat.querySelector(".chat-bubble");
+
+      let text = "";
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed && sel.rangeCount > 0) {
+        const range = sel.getRangeAt(0);
+        if (bubble && bubble.contains(range.commonAncestorContainer)) {
+          text = sel.toString().trim();
+        }
+      }
+      if (!text && bubble) {
+        text = (bubble.innerText || bubble.textContent || "").trim();
+      }
+      if (!text) return;
+
+      if (sel) sel.removeAllRanges();
+      const fab = document.getElementById("ai-chat-quote-fab");
+      if (fab) fab.classList.add("hidden");
+      setReplyQuote(text, msgId);
+    }
+
+    function jumpToAiMessage(msgId) {
+      const el = document.getElementById("ai-msg-" + msgId);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      const bubble = el.querySelector(".chat-bubble") || el;
+      bubble.classList.remove("ai-msg-flash");
+      void bubble.offsetWidth;
+      bubble.classList.add("ai-msg-flash");
+      setTimeout(() => {
+        bubble.classList.remove("ai-msg-flash");
+      }, 1600);
+    }
+
+    function initAiChatQuoteSelection() {
+      const fab = document.getElementById("ai-chat-quote-fab");
+      if (!fab) return;
+      let pending = null;
+
+      const hideFab = () => {
+        fab.classList.add("hidden");
+        pending = null;
+      };
+
+      const checkSelection = () => {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+          hideFab();
+          return;
+        }
+        const range = sel.getRangeAt(0);
+        const container = range.commonAncestorContainer;
+        const el = container.nodeType === 1 ? container : container.parentElement;
+        const chat = el ? el.closest("#ai-chat-log .chat[data-ai-msg-id]") : null;
+        const bubble = el ? el.closest(".chat-bubble") : null;
+        if (!chat || !bubble || !chat.contains(bubble)) {
+          hideFab();
+          return;
+        }
+        const text = sel.toString().trim();
+        if (text.length < 2) {
+          hideFab();
+          return;
+        }
+        const rect = range.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) {
+          hideFab();
+          return;
+        }
+
+        pending = { text: text.slice(0, 1500), msgId: chat.getAttribute("data-ai-msg-id") };
+        fab.classList.remove("hidden");
+        const fabW = fab.offsetWidth || 110;
+        const fabH = fab.offsetHeight || 28;
+        const pad = 12;
+        const preferredY = rect.top > fabH + 14 ? rect.top - fabH - 8 : rect.bottom + 8;
+        const left = Math.max(pad, Math.min(rect.left + rect.width / 2 - fabW / 2, window.innerWidth - fabW - pad));
+        const top = Math.max(pad, Math.min(preferredY, window.innerHeight - fabH - pad));
+        fab.style.left = left + "px";
+        fab.style.top = top + "px";
+      };
+
+      fab.addEventListener("mousedown", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      });
+
+      fab.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (!pending) return;
+        const chosen = pending;
+        hideFab();
+        const sel = window.getSelection();
+        if (sel) sel.removeAllRanges();
+        setReplyQuote(chosen.text, chosen.msgId);
+      });
+
+      document.addEventListener("mouseup", () => setTimeout(checkSelection, 15));
+      document.addEventListener("keyup", () => setTimeout(checkSelection, 15));
+      document.addEventListener("touchend", () => setTimeout(checkSelection, 60));
+      document.addEventListener("mousedown", (ev) => {
+        if (!fab.contains(ev.target)) hideFab();
+      });
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") hideFab();
+      });
     }
 
     function isNearBottom(el, threshold) {
@@ -257,6 +417,12 @@
             if (src && md) {
               src.value = md;
               if (copyBtn) copyBtn.classList.remove("hidden");
+            }
+            if (data.message_id) {
+              node.id = "ai-msg-" + data.message_id;
+              node.setAttribute("data-ai-msg-id", String(data.message_id));
+              const quoteBtn = node.querySelector("[data-quote-ai-btn]");
+              if (quoteBtn) quoteBtn.classList.remove("hidden");
             }
           } catch (_) {}
           if (statusEl) statusEl.remove();
@@ -465,6 +631,7 @@
       initAcpStreams(document);
       highlightCodeBlocks(document);
       initNotesAskSelection();
+      initAiChatQuoteSelection();
     });
     document.body.addEventListener("htmx:beforeSwap", (ev) => {
       const target = ev.detail && ev.detail.target;

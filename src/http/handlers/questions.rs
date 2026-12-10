@@ -48,16 +48,18 @@ pub struct RenderedAiMessage {
     pub id: i64,
     pub role: String,
     pub quote: Option<String>,
+    pub quote_msg_id: Option<i64>,
     pub content: String,
     pub html: String,
     pub created_at: String,
 }
 
 pub fn render_ai_message(m: AcpMessageRow) -> RenderedAiMessage {
-    let (quote, content) = if m.role == "user" {
-        crate::acp::prompts::decode_user_message_with_quote(&m.content)
+    let (quote, quote_msg_id, content) = if m.role == "user" {
+        let decoded = crate::acp::prompts::decode_user_message_meta(&m.content);
+        (decoded.quote, decoded.quote_msg_id, decoded.body)
     } else {
-        (None, m.content)
+        (None, None, m.content)
     };
     let html = if m.role == "assistant" {
         markdown_to_html(&content)
@@ -68,6 +70,7 @@ pub fn render_ai_message(m: AcpMessageRow) -> RenderedAiMessage {
         id: m.id,
         role: m.role,
         quote,
+        quote_msg_id,
         content,
         html,
         created_at: m.created_at,
@@ -179,11 +182,12 @@ pub async fn show(
     let base_path = laravel::config().app.base_path.clone();
     let notes_html = render_question_notes(&question.title, &question.source_files, &base_path);
 
-    let sessions = repo::list_acp_sessions_for_question(id).await?;
+    let raw_sessions = repo::list_acp_sessions_for_question(id).await?;
     let active_session = match query.session.as_deref() {
-        Some(sid) => sessions.iter().find(|s| s.id == sid).cloned(),
-        None => sessions.first().cloned(),
+        Some(sid) => raw_sessions.iter().find(|s| s.id == sid).cloned(),
+        None => raw_sessions.first().cloned(),
     };
+    let sessions = repo::list_acp_session_summaries_for_question(id).await?;
     let ai_messages = match active_session {
         Some(ref sess) => render_ai_messages(repo::list_acp_messages(&sess.id).await?),
         None => Vec::new(),

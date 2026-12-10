@@ -26,6 +26,7 @@ pub struct TurnSnapshot {
     pub thought_text: String,
     pub tool_hint: Option<String>,
     pub final_html: Option<String>,
+    pub message_id: Option<i64>,
     pub error: Option<String>,
 }
 
@@ -57,6 +58,7 @@ impl TurnRegistry {
                     thought_text: String::new(),
                     tool_hint: None,
                     final_html: None,
+                    message_id: None,
                     error: None,
                 },
                 notify: Arc::new(Notify::new()),
@@ -88,11 +90,12 @@ impl TurnRegistry {
         }
     }
 
-    pub fn mark_done(&self, turn_id: &str, final_html: String) {
+    pub fn mark_done(&self, turn_id: &str, final_html: String, message_id: Option<i64>) {
         let mut guard = self.turns.lock().expect("turns lock");
         if let Some(state) = guard.get_mut(turn_id) {
             state.snapshot.status = TurnStatus::Done;
             state.snapshot.final_html = Some(final_html);
+            state.snapshot.message_id = message_id;
             state.notify.notify_waiters();
         }
     }
@@ -235,8 +238,11 @@ pub fn spawn_acp_turn(
                         } else {
                             full_text.clone()
                         };
-                        let _ = repo::append_acp_message(&local_session_id, "assistant", &final_text)
-                            .await;
+                        let saved_id =
+                            repo::append_acp_message(&local_session_id, "assistant", &final_text)
+                                .await
+                                .ok()
+                                .map(|m| m.id);
                         if record_study_event {
                             let _ = repo::record_study_event(
                                 question_id,
@@ -248,7 +254,7 @@ pub fn spawn_acp_turn(
                             .await;
                         }
                         let rendered = markdown_to_html(&final_text);
-                        turns.mark_done(&turn_id, rendered);
+                        turns.mark_done(&turn_id, rendered, saved_id);
                         return;
                     }
                     StreamEvent::Error(err) => {
@@ -358,9 +364,10 @@ pub fn sse_for_turn(turns: Arc<TurnRegistry>, turn_id: String) -> EventStream {
                 TurnStatus::Done => {
                     let html = snap.final_html.unwrap_or_default();
                     let markdown = snap.raw_text;
+                    let message_id = snap.message_id;
                     sse.send(Event::new(
                         "done",
-                        Json(json!({ "html": html, "markdown": markdown })),
+                        Json(json!({ "html": html, "markdown": markdown, "message_id": message_id })),
                     ))
                     .await?;
                     break;

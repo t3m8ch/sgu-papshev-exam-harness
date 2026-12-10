@@ -426,13 +426,29 @@ body.ai-expanded #ai-panel .chat-bubble {
   max-width: 84%;
 }
 
-body.ai-expanded #ai-panel #ai-reply-form {
+body.ai-expanded #ai-panel #ai-reply-form .ai-reply-row {
   flex-direction: row;
   align-items: center;
 }
 
-body.ai-expanded #ai-panel #ai-reply-form button[type="submit"] {
+body.ai-expanded #ai-panel #ai-reply-form .ai-reply-row button[type="submit"] {
   width: auto;
   padding-left: 1.25rem;
   padding-right: 1.25rem;
+}
+
+@keyframes aiMsgFlash {
+  0% {
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 70%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 45%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.ai-msg-flash {
+  animation: aiMsgFlash 1.5s ease-out;
 }

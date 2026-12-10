@@ -9,8 +9,9 @@ use serde_json::Value;
 
 use sgu_papshev_exam_harness::acp::client::{AcpConfig, AcpManager};
 use sgu_papshev_exam_harness::acp::prompts::{
-    TutorMode, build_ask_prompt, build_recovery_prompt, decode_user_message_with_quote,
-    encode_user_message_with_quote,
+    TutorMode, build_ask_prompt, build_recovery_prompt, decode_user_message_meta,
+    decode_user_message_with_quote, encode_user_message_with_quote,
+    encode_user_message_with_quote_ref,
 };
 use sgu_papshev_exam_harness::acp::protocol::{
     AcpStatus, StreamEvent, build_permission_response, parse_session_update,
@@ -688,6 +689,13 @@ fn test_ask_prompt_and_quote_roundtrip() {
     let (no_quote, plain) = decode_user_message_with_quote("Обычный вопрос");
     assert_eq!(no_quote, None);
     assert_eq!(plain, "Обычный вопрос");
+
+    let encoded_ref =
+        encode_user_message_with_quote_ref(Some("Ответ ИИ про ГОСТ"), Some(42), "Уточни деталь");
+    let meta = decode_user_message_meta(&encoded_ref);
+    assert_eq!(meta.quote.as_deref(), Some("Ответ ИИ про ГОСТ"));
+    assert_eq!(meta.quote_msg_id, Some(42));
+    assert_eq!(meta.body, "Уточни деталь");
 }
 
 #[laravel::test(app = test_app)]
@@ -769,19 +777,55 @@ async fn test_http_routes_and_htmx_familiarity_update(app: Application) {
     assert_eq!(sessions.len(), 1);
     assert_eq!(sessions[0].mode, TutorMode::Ask.as_str());
 
-    // Append an assistant markdown message and verify the Copy MD button & raw markdown source render
+    // Append an assistant markdown message and verify Copy MD, Quote button, and anchor ID render
     let sid = sessions[0].id.clone();
-    repo::append_acp_message(&sid, "assistant", "## Заголовок\n- Пункт **1**")
+    let ai_msg = repo::append_acp_message(&sid, "assistant", "## Заголовок\n- Пункт **1**")
         .await
         .unwrap();
     app.get(&format!("/questions/1/ai/session/{sid}"))
         .await
         .assert_ok()
         .assert_see("Копировать MD")
+        .assert_see("Цитировать")
+        .assert_see_html(&format!(r#"id="ai-msg-{}""#, ai_msg.id))
         .assert_see_html("<textarea data-md-source hidden>## Заголовок\n- Пункт **1**</textarea>");
 
-    // Clear the active session and verify clean empty AI panel + empty DB tables for it
+    // Send a follow-up quoting the assistant message and verify clickable jump-to-message link
+    app.post(&format!("/ai/sessions/{sid}/messages"))
+        .header("sec-fetch-site", "same-origin")
+        .form(&[
+            ("quote", "Пункт 1"),
+            ("quote_msg_id", &ai_msg.id.to_string()),
+            ("message", "Раскрой пункт 1 подробнее"),
+        ])
+        .await
+        .assert_ok()
+        .assert_see("Пункт 1")
+        .assert_see("Раскрой пункт 1 подробнее")
+        .assert_see_html(&format!(r#"onclick="jumpToAiMessage({})""#, ai_msg.id));
+
+    // Clear the active session: UI resets to clean chat, but the old chat is preserved in SQLite and shown in the chats list
     app.post(&format!("/questions/1/ai/session/{sid}/clear"))
+        .header("sec-fetch-site", "same-origin")
+        .await
+        .assert_ok()
+        .assert_see("Спросить агента")
+        .assert_see("Чаты (1)")
+        .assert_see_html(r#"id="ai-sessions-drawer""#)
+        .assert_see("В чём главное отличие от клиент-серверных?");
+
+    assert_eq!(repo::list_acp_sessions_for_question(1).await.unwrap().len(), 1);
+    assert!(!repo::list_acp_messages(&sid).await.unwrap().is_empty());
+
+    // Reopen the preserved chat from the history list and verify the clickable quote jump still renders
+    app.get(&format!("/questions/1/ai/session/{sid}"))
+        .await
+        .assert_ok()
+        .assert_see("Раскрой пункт 1 подробнее")
+        .assert_see_html(&format!(r#"onclick="jumpToAiMessage({})""#, ai_msg.id));
+
+    // Explicitly deleting from the chat list permanently removes it
+    app.post(&format!("/questions/1/ai/session/{sid}/delete"))
         .header("sec-fetch-site", "same-origin")
         .await
         .assert_ok()

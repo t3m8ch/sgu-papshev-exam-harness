@@ -1,10 +1,12 @@
 use std::collections::HashMap;
 
-use chrono::Utc;
+use chrono::{DateTime, Local, Utc};
 use laravel::db;
 
+use crate::acp::prompts::decode_user_message_meta;
 use crate::db::models::{
-    AcpMessageRow, AcpSessionRow, QuestionRow, QuestionWithSubs, StudyEventRow, SubquestionRow,
+    AcpMessageRow, AcpSessionRow, AcpSessionSummary, QuestionRow, QuestionWithSubs, StudyEventRow,
+    SubquestionRow,
 };
 
 pub async fn list_questions_with_subs() -> laravel::Result<Vec<QuestionWithSubs>> {
@@ -206,10 +208,84 @@ pub async fn list_acp_sessions_for_question(question_id: i64) -> laravel::Result
          FROM acp_sessions
          WHERE question_id = {question_id}
          ORDER BY updated_at DESC
-         LIMIT 10"
+         LIMIT 50"
     )
     .select_as()
     .await
+}
+
+fn short_mode_label(mode: &str) -> &'static str {
+    match mode {
+        "explain_surface" => "Кратко",
+        "explain_deep" => "Глубоко",
+        "quiz" => "Квиз",
+        "structure_drill" => "Структура",
+        "ask" => "Вопрос",
+        _ => "Диалог",
+    }
+}
+
+fn truncate_preview(text: &str, max_chars: usize) -> String {
+    let single_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut out = String::new();
+    for (idx, ch) in single_line.chars().enumerate() {
+        if idx >= max_chars {
+            out.push('…');
+            break;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn format_session_timestamp(rfc3339: &str) -> String {
+    DateTime::parse_from_rfc3339(rfc3339)
+        .map(|dt| dt.with_timezone(&Local).format("%d.%m %H:%M").to_string())
+        .unwrap_or_else(|_| rfc3339.chars().take(16).collect())
+}
+
+pub async fn list_acp_session_summaries_for_question(
+    question_id: i64,
+) -> laravel::Result<Vec<AcpSessionSummary>> {
+    let sessions = list_acp_sessions_for_question(question_id).await?;
+    let mut summaries = Vec::with_capacity(sessions.len());
+
+    for sess in sessions {
+        let msgs = list_acp_messages(&sess.id).await?;
+        let message_count = msgs
+            .iter()
+            .filter(|m| m.role == "user" || m.role == "assistant")
+            .count();
+
+        let first_user_preview = msgs
+            .iter()
+            .find(|m| m.role == "user")
+            .map(|m| {
+                let decoded = decode_user_message_meta(&m.content);
+                if !decoded.body.trim().is_empty() {
+                    truncate_preview(&decoded.body, 72)
+                } else if let Some(q) = decoded.quote {
+                    truncate_preview(&q, 72)
+                } else {
+                    String::new()
+                }
+            })
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "Пустой диалог".to_string());
+
+        summaries.push(AcpSessionSummary {
+            id: sess.id,
+            question_id: sess.question_id,
+            subquestion_id: sess.subquestion_id,
+            mode_label: short_mode_label(&sess.mode).to_string(),
+            mode: sess.mode,
+            preview: first_user_preview,
+            message_count,
+            updated_label: format_session_timestamp(&sess.updated_at),
+        });
+    }
+
+    Ok(summaries)
 }
 
 pub async fn append_acp_message(
@@ -218,18 +294,37 @@ pub async fn append_acp_message(
     content: &str,
 ) -> laravel::Result<AcpMessageRow> {
     let now_str = Utc::now().to_rfc3339();
-    let msg_id = db::query!(
-        "INSERT INTO acp_messages (session_id, role, content, created_at)
-         VALUES ({session_id}, {role}, {content}, {now_str})"
-    )
-    .insert_returning_id()
-    .await?
-    .unwrap_or(0);
+    let session_id_owned = session_id.to_string();
+    let role_owned = role.to_string();
+    let content_owned = content.to_string();
+    let now_clone = now_str.clone();
 
-    db::query!(
-        "UPDATE acp_sessions SET updated_at = {now_str} WHERE id = {session_id}"
-    )
-    .update()
+    let msg_id = db::transaction(async move |tx| {
+        db::query!(
+            tx,
+            "INSERT INTO acp_messages (session_id, role, content, created_at)
+             VALUES ({session_id_owned}, {role_owned}, {content_owned}, {now_clone})"
+        )
+        .insert()
+        .await?;
+
+        let id: i64 = db::query!(
+            tx,
+            "SELECT id FROM acp_messages WHERE session_id = {session_id_owned} ORDER BY id DESC LIMIT 1"
+        )
+        .scalar()
+        .await?
+        .unwrap_or(0);
+
+        db::query!(
+            tx,
+            "UPDATE acp_sessions SET updated_at = {now_clone} WHERE id = {session_id_owned}"
+        )
+        .update()
+        .await?;
+
+        Ok(id)
+    })
     .await?;
 
     Ok(AcpMessageRow {

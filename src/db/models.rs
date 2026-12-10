@@ -149,6 +149,18 @@ pub struct AcpSessionRow {
     pub updated_at: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AcpSessionSummary {
+    pub id: String,
+    pub question_id: i64,
+    pub subquestion_id: Option<String>,
+    pub mode: String,
+    pub mode_label: String,
+    pub preview: String,
+    pub message_count: usize,
+    pub updated_label: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct AcpMessageRow {
     pub id: i64,

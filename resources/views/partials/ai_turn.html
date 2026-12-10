@@ -1,18 +1,41 @@
 <div class="chat chat-end">
-  <div class="chat-bubble chat-bubble-primary text-sm leading-relaxed space-y-2 max-w-full">
+  <div class="chat-bubble chat-bubble-primary text-sm leading-relaxed space-y-2 max-w-full break-words">
     {% if user_message.quote %}
-      <blockquote class="border-l-2 border-primary-content/60 pl-2.5 text-xs opacity-90 italic line-clamp-4 whitespace-pre-wrap">{{ user_message.quote }}</blockquote>
+      {% if user_message.quote_msg_id %}
+        <button
+          type="button"
+          onclick="jumpToAiMessage({{ user_message.quote_msg_id }})"
+          data-jump-msg-id="{{ user_message.quote_msg_id }}"
+          class="block w-full text-left border-l-2 border-primary-content/70 bg-primary-content/10 hover:bg-primary-content/20 rounded-r-md px-2.5 py-1.5 text-xs transition-colors cursor-pointer"
+          title="Перейти к цитируемому сообщению ИИ"
+        >
+          <span class="block text-[10px] uppercase tracking-wider opacity-75 mb-0.5">↩ Цитата из ответа ИИ</span>
+          <span class="block italic line-clamp-4 whitespace-pre-wrap opacity-95">{{ user_message.quote }}</span>
+        </button>
+      {% else %}
+        <blockquote class="border-l-2 border-primary-content/60 pl-2.5 text-xs opacity-90 italic line-clamp-4 whitespace-pre-wrap">{{ user_message.quote }}</blockquote>
+      {% endif %}
     {% endif %}
     <div class="whitespace-pre-wrap">{{ user_message.content }}</div>
   </div>
 </div>
 
 <div class="chat chat-start" data-acp-stream-url="/ai/turns/{{ turn_id }}/stream">
-  <div class="chat-header text-xs opacity-65 mb-1 flex items-center gap-2">
+  <div class="chat-header text-xs opacity-65 mb-1 flex items-center gap-1.5">
     <span>Antigravity ACP</span>
     <span data-stream-status class="badge badge-xs badge-ghost">
       <span class="loading loading-dots loading-xs mr-1"></span>думает…
     </span>
+    <button
+      type="button"
+      data-quote-ai-btn
+      onmousedown="event.preventDefault()"
+      onclick="quoteAiMessage(this)"
+      class="hidden btn btn-ghost btn-xs h-5 min-h-0 px-1.5 text-[11px] font-normal opacity-75 hover:opacity-100"
+      title="Цитировать ответ или выделенный в нём фрагмент"
+    >
+      Цитировать
+    </button>
     <button
       type="button"
       data-copy-md-btn

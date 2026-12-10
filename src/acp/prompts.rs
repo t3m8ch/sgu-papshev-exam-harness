@@ -3,7 +3,15 @@ use serde::{Deserialize, Serialize};
 use crate::db::models::{AcpMessageRow, QuestionWithSubs, SubquestionRow, familiarity_label};
 
 const QUOTE_PREFIX: &str = "[[QUOTE]]";
+const QUOTE_MSG_PREFIX: &str = "[[QUOTE:msg=";
 const QUOTE_SUFFIX: &str = "[[/QUOTE]]\n";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecodedUserMessage {
+    pub quote: Option<String>,
+    pub quote_msg_id: Option<i64>,
+    pub body: String,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -52,22 +60,62 @@ impl TutorMode {
 }
 
 pub fn encode_user_message_with_quote(quote: Option<&str>, message: &str) -> String {
+    encode_user_message_with_quote_ref(quote, None, message)
+}
+
+pub fn encode_user_message_with_quote_ref(
+    quote: Option<&str>,
+    quote_msg_id: Option<i64>,
+    message: &str,
+) -> String {
     match quote.map(str::trim).filter(|q| !q.is_empty()) {
         Some(q) => {
             let trimmed_q = truncate_chars(q, 1_500);
-            format!("{QUOTE_PREFIX}{trimmed_q}{QUOTE_SUFFIX}{}", message.trim())
+            match quote_msg_id.filter(|&id| id > 0) {
+                Some(mid) => format!(
+                    "{QUOTE_MSG_PREFIX}{mid}]]{trimmed_q}{QUOTE_SUFFIX}{}",
+                    message.trim()
+                ),
+                None => format!("{QUOTE_PREFIX}{trimmed_q}{QUOTE_SUFFIX}{}", message.trim()),
+            }
         }
         None => message.trim().to_string(),
     }
 }
 
-pub fn decode_user_message_with_quote(stored: &str) -> (Option<String>, String) {
+pub fn decode_user_message_meta(stored: &str) -> DecodedUserMessage {
+    if let Some(rest) = stored.strip_prefix(QUOTE_MSG_PREFIX)
+        && let Some((id_part, after_id)) = rest.split_once("]]")
+        && let Ok(msg_id) = id_part.parse::<i64>()
+        && let Some((quote, body)) = after_id.split_once(QUOTE_SUFFIX)
+    {
+        return DecodedUserMessage {
+            quote: Some(quote.to_string()),
+            quote_msg_id: Some(msg_id),
+            body: body.to_string(),
+        };
+    }
+
     if let Some(rest) = stored.strip_prefix(QUOTE_PREFIX)
         && let Some((quote, body)) = rest.split_once(QUOTE_SUFFIX)
     {
-        return (Some(quote.to_string()), body.to_string());
+        return DecodedUserMessage {
+            quote: Some(quote.to_string()),
+            quote_msg_id: None,
+            body: body.to_string(),
+        };
     }
-    (None, stored.to_string())
+
+    DecodedUserMessage {
+        quote: None,
+        quote_msg_id: None,
+        body: stored.to_string(),
+    }
+}
+
+pub fn decode_user_message_with_quote(stored: &str) -> (Option<String>, String) {
+    let decoded = decode_user_message_meta(stored);
+    (decoded.quote, decoded.body)
 }
 
 fn truncate_chars(text: &str, max_chars: usize) -> String {
@@ -245,12 +293,20 @@ pub fn build_ask_followup_prompt(
     question: &QuestionWithSubs,
     user_question: &str,
     selected_quote: Option<&str>,
+    quote_from_ai: bool,
 ) -> String {
     let quote_section = match selected_quote.map(str::trim).filter(|q| !q.is_empty()) {
-        Some(q) => format!(
-            "\nВыделенный студентом фрагмент конспекта:\n> {}\n",
-            truncate_chars(q, 1_500).replace('\n', "\n> ")
-        ),
+        Some(q) => {
+            let heading = if quote_from_ai {
+                "Цитата из предыдущего ответа тьютора"
+            } else {
+                "Выделенный студентом фрагмент конспекта"
+            };
+            format!(
+                "\n{heading}:\n> {}\n",
+                truncate_chars(q, 1_500).replace('\n', "\n> ")
+            )
+        }
         None => String::new(),
     };
 
@@ -267,14 +323,31 @@ pub fn build_ask_followup_prompt(
 pub fn build_followup_prompt(
     question: &QuestionWithSubs,
     user_message: &str,
+    selected_quote: Option<&str>,
+    quote_from_ai: bool,
     mode: TutorMode,
 ) -> String {
     if mode == TutorMode::Ask {
-        return build_ask_followup_prompt(question, user_message, None);
+        return build_ask_followup_prompt(question, user_message, selected_quote, quote_from_ai);
     }
 
+    let quote_section = match selected_quote.map(str::trim).filter(|q| !q.is_empty()) {
+        Some(q) => {
+            let heading = if quote_from_ai {
+                "Цитата из предыдущего ответа тьютора"
+            } else {
+                "Выделенный студентом фрагмент конспекта"
+            };
+            format!(
+                "\n{heading}:\n> {}\n",
+                truncate_chars(q, 1_500).replace('\n', "\n> ")
+            )
+        }
+        None => String::new(),
+    };
+
     format!(
-        "Контекст: вопрос №{} «{}» (режим: {}).\n\
+        "Контекст: вопрос №{} «{}» (режим: {}).{quote_section}\n\
          Ответ студента / реплика:\n{}\n\n\
          Ответь по существу на русском языке в Markdown. Если это проверка знаний или тренировка структуры — оцени ответ, укажи пробелы по конспекту, предложи уровень ознакомления (0/1/2) и при необходимости задай следующий вопрос.",
         question.id,

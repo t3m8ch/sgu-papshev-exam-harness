@@ -10,6 +10,7 @@ use crate::acp::client::AcpManager;
 use crate::acp::prompts::{
     TutorMode, build_ask_followup_prompt, build_ask_prompt, build_followup_prompt,
     build_initial_prompt, build_recovery_prompt, encode_user_message_with_quote,
+    encode_user_message_with_quote_ref,
 };
 use crate::acp::protocol::AcpStatus;
 use crate::acp::turns::{TurnRegistry, spawn_acp_turn, sse_for_turn};
@@ -35,6 +36,7 @@ pub struct AskQuestionInput {
 pub struct SendMessageInput {
     pub message: Option<String>,
     pub quote: Option<String>,
+    pub quote_msg_id: Option<String>,
 }
 
 pub async fn status(acp: Inject<AcpManager>) -> laravel::Result<View> {
@@ -112,7 +114,7 @@ pub async fn start_session(
         true,
     );
 
-    let sessions = repo::list_acp_sessions_for_question(question_id).await?;
+    let sessions = repo::list_acp_session_summaries_for_question(question_id).await?;
     let ai_messages = render_ai_messages(repo::list_acp_messages(&session.id).await?);
 
     Ok(view(
@@ -192,7 +194,8 @@ pub async fn ask_question(
             );
 
             if existing.acp_session_id.is_some() {
-                let followup = build_ask_followup_prompt(&question, &user_question, quote_clean);
+                let followup =
+                    build_ask_followup_prompt(&question, &user_question, quote_clean, false);
                 (existing, followup, Some(rebuilt), false)
             } else {
                 (existing, rebuilt, None, false)
@@ -236,7 +239,7 @@ pub async fn ask_question(
         record_event,
     );
 
-    let sessions = repo::list_acp_sessions_for_question(question_id).await?;
+    let sessions = repo::list_acp_session_summaries_for_question(question_id).await?;
     let ai_messages = render_ai_messages(repo::list_acp_messages(&session.id).await?);
 
     Ok(view(
@@ -258,7 +261,7 @@ pub async fn load_session(
     let question = repo::get_question_with_subs(question_id)
         .await?
         .or_abort(404)?;
-    let sessions = repo::list_acp_sessions_for_question(question_id).await?;
+    let sessions = repo::list_acp_session_summaries_for_question(question_id).await?;
     let active_session = repo::get_acp_session(&session_id).await?.or_abort(404)?;
     let ai_messages = render_ai_messages(repo::list_acp_messages(&active_session.id).await?);
 
@@ -276,6 +279,29 @@ pub async fn load_session(
 }
 
 pub async fn clear_session(
+    Params((question_id, _session_id)): Params<(i64, String)>,
+) -> laravel::Result<View> {
+    let question = repo::get_question_with_subs(question_id)
+        .await?
+        .or_abort(404)?;
+
+    // Preserve the previous chat in SQLite so the user can return to it from the chat history list
+    let sessions = repo::list_acp_session_summaries_for_question(question_id).await?;
+
+    Ok(view(
+        "partials.ai_panel",
+        data! {
+            question,
+            sessions,
+            active_session => Option::<AcpSessionRow>::None,
+            ai_messages => Vec::<RenderedAiMessage>::new(),
+            active_turn_id => Option::<String>::None,
+            selected_sub => "",
+        },
+    ))
+}
+
+pub async fn delete_session(
     Params((question_id, session_id)): Params<(i64, String)>,
 ) -> laravel::Result<View> {
     let question = repo::get_question_with_subs(question_id)
@@ -283,7 +309,7 @@ pub async fn clear_session(
         .or_abort(404)?;
 
     repo::delete_acp_session(question_id, &session_id).await?;
-    let sessions = repo::list_acp_sessions_for_question(question_id).await?;
+    let sessions = repo::list_acp_session_summaries_for_question(question_id).await?;
 
     Ok(view(
         "partials.ai_panel",
@@ -317,6 +343,11 @@ pub async fn send_message(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
+    let quote_msg_id = input
+        .quote_msg_id
+        .as_deref()
+        .and_then(|s| s.trim().parse::<i64>().ok())
+        .filter(|&id| id > 0);
 
     let session = repo::get_acp_session(&session_id).await?.or_abort(404)?;
     let question = repo::get_question_with_subs(session.question_id)
@@ -324,10 +355,11 @@ pub async fn send_message(
         .or_abort(404)?;
 
     let prior_messages = repo::list_acp_messages(&session.id).await?;
-    let stored_msg = encode_user_message_with_quote(quote_clean, &user_msg);
+    let stored_msg = encode_user_message_with_quote_ref(quote_clean, quote_msg_id, &user_msg);
     let saved_user = repo::append_acp_message(&session.id, "user", &stored_msg).await?;
     let rendered_user = render_ai_message(saved_user);
     let mode = TutorMode::from_param(&session.mode);
+    let quote_from_ai = quote_msg_id.is_some();
 
     let target_sub = session
         .subquestion_id
@@ -349,10 +381,10 @@ pub async fn send_message(
     );
 
     let (prompt_text, recovery_prompt) = if session.acp_session_id.is_some() {
-        let followup = if quote_clean.is_some() || mode == TutorMode::Ask {
-            build_ask_followup_prompt(&question, &user_msg, quote_clean)
+        let followup = if mode == TutorMode::Ask {
+            build_ask_followup_prompt(&question, &user_msg, quote_clean, quote_from_ai)
         } else {
-            build_followup_prompt(&question, &user_msg, mode)
+            build_followup_prompt(&question, &user_msg, quote_clean, quote_from_ai, mode)
         };
         (followup, Some(rebuilt))
     } else {
