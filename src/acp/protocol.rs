@@ -130,15 +130,69 @@ pub fn parse_session_update(params: &Value) -> Option<(String, StreamEvent)> {
     }
 }
 
+fn is_safe_readonly_command(cmd: &str) -> bool {
+    let trimmed = cmd.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+
+    // Reject shell redirections, command substitution, destructive or network utilities
+    let forbidden_substrings = [
+        ">", ">>", "$(", "`", "rm ", "rm\t", "mv ", "cp ", "chmod ", "chown ", "sudo ",
+        "tee ", "dd ", "kill ", "pkill ", "curl ", "wget ", "git push", "git commit",
+        "git reset", "git checkout", "git clean", "sed -i", "perl -i", "sqlite3 ",
+    ];
+    let lower = trimmed
+        .to_lowercase()
+        .replace("2>/dev/null", "")
+        .replace("2>&1", "");
+    if forbidden_substrings.iter().any(|bad| lower.contains(bad)) {
+        return false;
+    }
+
+    // Every command segment separated by `&&`, `||`, `;`, or `|` must start with an allowed read-only binary
+    let allowed_bins = [
+        "ls", "find", "rg", "grep", "egrep", "fgrep", "cat", "head", "tail", "wc", "sed",
+        "awk", "cut", "sort", "uniq", "tr", "tree", "file", "stat", "pwd", "echo", "printf",
+    ];
+
+    for segment in trimmed.split([';', '|']).flat_map(|s| s.split("&&")) {
+        let seg = segment.trim();
+        if seg.is_empty() {
+            continue;
+        }
+        let first_word = seg.split_whitespace().next().unwrap_or("");
+        let bin = first_word.rsplit('/').next().unwrap_or(first_word);
+        if !allowed_bins.contains(&bin) {
+            return false;
+        }
+    }
+
+    true
+}
+
 /// Safely resolves a `session/request_permission` request from the ACP server:
-/// allows read-only operations once if offered, otherwise cancels.
+/// allows read-only operations and safe read-only workspace inspection commands once,
+/// otherwise rejects/cancels.
 pub fn build_permission_response(id: &Value, params: &Value) -> Value {
     let tool_kind = params
         .pointer("/toolCall/kind")
         .and_then(|v| v.as_str())
         .unwrap_or("read");
+    let tool_name = params
+        .pointer("/toolCall/name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
 
-    let is_safe_read = matches!(tool_kind, "read" | "search" | "fetch" | "think" | "other");
+    let is_safe_read = match tool_kind {
+        "read" | "search" | "fetch" | "think" | "other" => true,
+        "execute" if tool_name == "run_command" => params
+            .pointer("/toolCall/args/CommandLine")
+            .or_else(|| params.pointer("/toolCall/rawInput/CommandLine"))
+            .and_then(|v| v.as_str())
+            .is_some_and(is_safe_readonly_command),
+        _ => false,
+    };
 
     if is_safe_read
         && let Some(options) = params.get("options").and_then(|v| v.as_array())

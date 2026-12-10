@@ -245,6 +245,34 @@ fn test_acp_protocol_parsers_and_permissions() {
     });
     let resp_write = build_permission_response(&serde_json::json!(100), &perm_write);
     assert_eq!(resp_write["result"]["outcome"]["optionId"], "opt-reject");
+
+    let perm_rg = serde_json::json!({
+        "toolCall": {
+            "kind": "execute",
+            "name": "run_command",
+            "args": { "CommandLine": "rg -n '34.602' data/tickets/sections/" }
+        },
+        "options": [
+            { "kind": "allow_once", "optionId": "allow" },
+            { "kind": "reject_once", "optionId": "deny" }
+        ]
+    });
+    let resp_rg = build_permission_response(&serde_json::json!(101), &perm_rg);
+    assert_eq!(resp_rg["result"]["outcome"]["optionId"], "allow");
+
+    let perm_rm = serde_json::json!({
+        "toolCall": {
+            "kind": "execute",
+            "name": "run_command",
+            "args": { "CommandLine": "rm -rf data/tickets" }
+        },
+        "options": [
+            { "kind": "allow_once", "optionId": "allow" },
+            { "kind": "reject_once", "optionId": "deny" }
+        ]
+    });
+    let resp_rm = build_permission_response(&serde_json::json!(102), &perm_rm);
+    assert_eq!(resp_rm["result"]["outcome"]["optionId"], "deny");
 }
 
 #[tokio::test]
