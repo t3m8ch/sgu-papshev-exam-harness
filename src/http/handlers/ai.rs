@@ -8,13 +8,14 @@ use uuid::Uuid;
 
 use crate::acp::client::AcpManager;
 use crate::acp::prompts::{
-    TutorMode, build_followup_prompt, build_initial_prompt,
+    TutorMode, build_ask_followup_prompt, build_ask_prompt, build_followup_prompt,
+    build_initial_prompt, encode_user_message_with_quote,
 };
 use crate::acp::protocol::AcpStatus;
 use crate::acp::turns::{TurnRegistry, spawn_acp_turn, sse_for_turn};
 use crate::db::repo;
 use crate::domain::typst_render::extract_question_notes_text;
-use crate::http::handlers::questions::render_ai_messages;
+use crate::http::handlers::questions::{render_ai_message, render_ai_messages};
 
 #[laravel::input]
 pub struct StartAiInput {
@@ -23,8 +24,16 @@ pub struct StartAiInput {
 }
 
 #[laravel::input]
+pub struct AskQuestionInput {
+    pub message: Option<String>,
+    pub quote: Option<String>,
+    pub session_id: Option<String>,
+}
+
+#[laravel::input]
 pub struct SendMessageInput {
     pub message: Option<String>,
+    pub quote: Option<String>,
 }
 
 pub async fn status(acp: Inject<AcpManager>) -> laravel::Result<View> {
@@ -38,11 +47,7 @@ pub async fn status(acp: Inject<AcpManager>) -> laravel::Result<View> {
             format!("ACP: {server_name}"),
             format!("v{server_version}"),
         ),
-        AcpStatus::Unavailable { reason } => (
-            false,
-            "ACP недоступен".to_string(),
-            reason,
-        ),
+        AcpStatus::Unavailable { reason } => (false, "ACP недоступен".to_string(), reason),
     };
 
     Ok(view(
@@ -72,7 +77,8 @@ pub async fn start_session(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    let target_sub = sub_id_clean.and_then(|sid| question.subquestions.iter().find(|s| s.id == sid));
+    let target_sub =
+        sub_id_clean.and_then(|sid| question.subquestions.iter().find(|s| s.id == sid));
 
     let base_path = laravel::config().app.base_path.clone();
     let notes_text = extract_question_notes_text(&question.source_files, &base_path);
@@ -119,6 +125,109 @@ pub async fn start_session(
     ))
 }
 
+pub async fn ask_question(
+    Params(question_id): Params<i64>,
+    acp: Inject<AcpManager>,
+    turns: Inject<TurnRegistry>,
+    request: Request,
+) -> laravel::Result<View> {
+    let input: AskQuestionInput = request.parse()?;
+    let question = repo::get_question_with_subs(question_id)
+        .await?
+        .or_abort(404)?;
+
+    let quote_clean = input
+        .quote
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let message_clean = input
+        .message
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let user_question = match (message_clean, quote_clean) {
+        (Some(m), _) => m.to_string(),
+        (None, Some(_)) => "Объясни этот фрагмент конспекта простыми словами.".to_string(),
+        (None, None) => return Err(laravel::abort(422)),
+    };
+
+    // Reuse an active `ask` session on the same question when provided, otherwise create a fresh `ask` session
+    let reusable_session = match input
+        .session_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(sid) => repo::get_acp_session(sid)
+            .await?
+            .filter(|s| s.question_id == question_id && s.mode == TutorMode::Ask.as_str()),
+        None => None,
+    };
+
+    let (session, prompt_text, record_event) = if let Some(existing) = reusable_session {
+        let stored_msg = encode_user_message_with_quote(quote_clean, &user_question);
+        repo::append_acp_message(&existing.id, "user", &stored_msg).await?;
+
+        let prompt = if existing.acp_session_id.is_some() {
+            build_ask_followup_prompt(&question, &user_question, quote_clean)
+        } else {
+            let base_path = laravel::config().app.base_path.clone();
+            let notes_text = extract_question_notes_text(&question.source_files, &base_path);
+            let (_, full_prompt) =
+                build_ask_prompt(&question, &user_question, quote_clean, &notes_text);
+            full_prompt
+        };
+        (existing, prompt, false)
+    } else {
+        let base_path = laravel::config().app.base_path.clone();
+        let notes_text = extract_question_notes_text(&question.source_files, &base_path);
+        let (stored_display, full_prompt) =
+            build_ask_prompt(&question, &user_question, quote_clean, &notes_text);
+
+        let local_session_id = Uuid::new_v4().to_string();
+        let created = repo::create_acp_session(
+            &local_session_id,
+            question_id,
+            None,
+            TutorMode::Ask.as_str(),
+            None,
+        )
+        .await?;
+        repo::append_acp_message(&created.id, "user", &stored_display).await?;
+        (created, full_prompt, true)
+    };
+
+    let turn_id = Uuid::new_v4().to_string();
+    spawn_acp_turn(
+        Arc::from(acp),
+        Arc::from(turns),
+        turn_id.clone(),
+        session.id.clone(),
+        session.acp_session_id.clone(),
+        prompt_text,
+        question_id,
+        record_event,
+    );
+
+    let sessions = repo::list_acp_sessions_for_question(question_id).await?;
+    let ai_messages = render_ai_messages(repo::list_acp_messages(&session.id).await?);
+
+    Ok(view(
+        "partials.ai_panel",
+        data! {
+            question,
+            sessions,
+            active_session => Some(session),
+            ai_messages,
+            active_turn_id => Some(turn_id),
+            selected_sub => "",
+        },
+    ))
+}
+
 pub async fn load_session(
     Params((question_id, session_id)): Params<(i64, String)>,
 ) -> laravel::Result<View> {
@@ -156,22 +265,38 @@ pub async fn send_message(
         .filter(|s| !s.is_empty())
         .or_abort(422)?
         .to_string();
+    let quote_clean = input
+        .quote
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
 
     let session = repo::get_acp_session(&session_id).await?.or_abort(404)?;
     let question = repo::get_question_with_subs(session.question_id)
         .await?
         .or_abort(404)?;
 
-    let saved_user = repo::append_acp_message(&session.id, "user", &user_msg).await?;
+    let stored_msg = encode_user_message_with_quote(quote_clean, &user_msg);
+    let saved_user = repo::append_acp_message(&session.id, "user", &stored_msg).await?;
+    let rendered_user = render_ai_message(saved_user);
     let mode = TutorMode::from_param(&session.mode);
 
     let prompt_text = if session.acp_session_id.is_some() {
-        build_followup_prompt(&question, &user_msg, mode)
+        if quote_clean.is_some() || mode == TutorMode::Ask {
+            build_ask_followup_prompt(&question, &user_msg, quote_clean)
+        } else {
+            build_followup_prompt(&question, &user_msg, mode)
+        }
     } else {
         let base_path = laravel::config().app.base_path.clone();
         let notes_text = extract_question_notes_text(&question.source_files, &base_path);
-        let (_, base_ctx) = build_initial_prompt(&question, None, mode, &notes_text);
-        format!("{base_ctx}\n\nРеплика студента:\n{user_msg}")
+        if mode == TutorMode::Ask || quote_clean.is_some() {
+            let (_, full) = build_ask_prompt(&question, &user_msg, quote_clean, &notes_text);
+            full
+        } else {
+            let (_, base_ctx) = build_initial_prompt(&question, None, mode, &notes_text);
+            format!("{base_ctx}\n\nРеплика студента:\n{user_msg}")
+        }
     };
 
     let turn_id = Uuid::new_v4().to_string();
@@ -189,7 +314,7 @@ pub async fn send_message(
     Ok(view(
         "partials.ai_turn",
         data! {
-            user_message => saved_user,
+            user_message => rendered_user,
             turn_id,
         },
     ))

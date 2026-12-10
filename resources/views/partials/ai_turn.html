@@ -1,5 +1,10 @@
 <div class="chat chat-end">
-  <div class="chat-bubble chat-bubble-primary text-sm leading-relaxed whitespace-pre-wrap">{{ user_message.content }}</div>
+  <div class="chat-bubble chat-bubble-primary text-sm leading-relaxed space-y-2 max-w-full">
+    {% if user_message.quote %}
+      <blockquote class="border-l-2 border-primary-content/60 pl-2.5 text-xs opacity-90 italic line-clamp-4 whitespace-pre-wrap">{{ user_message.quote }}</blockquote>
+    {% endif %}
+    <div class="whitespace-pre-wrap">{{ user_message.content }}</div>
+  </div>
 </div>
 
 <div class="chat chat-start" data-acp-stream-url="/ai/turns/{{ turn_id }}/stream">

@@ -6,6 +6,9 @@ use laravel::testing::prelude::*;
 use serde_json::Value;
 
 use sgu_papshev_exam_harness::acp::client::{AcpConfig, AcpManager};
+use sgu_papshev_exam_harness::acp::prompts::{
+    TutorMode, build_ask_prompt, decode_user_message_with_quote, encode_user_message_with_quote,
+};
 use sgu_papshev_exam_harness::acp::protocol::{
     AcpStatus, StreamEvent, build_permission_response, parse_session_update,
 };
@@ -300,6 +303,36 @@ done
     assert!(got_done);
 }
 
+#[test]
+fn test_ask_prompt_and_quote_roundtrip() {
+    let encoded = encode_user_message_with_quote(Some("Цитата из билета"), "Что это значит?");
+    let (quote, body) = decode_user_message_with_quote(&encoded);
+    assert_eq!(quote.as_deref(), Some("Цитата из билета"));
+    assert_eq!(body, "Что это значит?");
+
+    let (no_quote, plain) = decode_user_message_with_quote("Обычный вопрос");
+    assert_eq!(no_quote, None);
+    assert_eq!(plain, "Обычный вопрос");
+}
+
+#[laravel::test(app = test_app)]
+async fn test_ask_prompt_embeds_quote_and_ticket_notes() {
+    let q1 = repo::get_question_with_subs(1).await.unwrap().unwrap();
+    let (display, prompt) = build_ask_prompt(
+        &q1,
+        "Почему так?",
+        Some("Коробочное ПО — типовое решение"),
+        "Конспект билета 1",
+    );
+    let (decoded_q, decoded_body) = decode_user_message_with_quote(&display);
+    assert_eq!(decoded_q.as_deref(), Some("Коробочное ПО — типовое решение"));
+    assert_eq!(decoded_body, "Почему так?");
+    assert!(prompt.contains("Выделенный студентом фрагмент конспекта"));
+    assert!(prompt.contains("Коробочное ПО — типовое решение"));
+    assert!(prompt.contains("Конспект билета 1"));
+    assert!(prompt.contains("Почему так?"));
+}
+
 #[laravel::test(app = test_app)]
 async fn test_http_routes_and_htmx_familiarity_update(app: Application) {
     app.get("/")
@@ -329,7 +362,28 @@ async fn test_http_routes_and_htmx_familiarity_update(app: Application) {
         .assert_ok()
         .assert_see("Понятие информационной системы")
         .assert_see("/ticket-images/1-1.png")
-        .assert_see("AI-тренажёр");
+        .assert_see("AI-тренажёр")
+        .assert_see_html(r#"id="ticket-notes-body""#)
+        .assert_see_html(r#"id="notes-selection-fab""#)
+        .assert_see_html(r#"id="notes-ask-popover""#)
+        .assert_see("Спросить агента");
+
+    // Ask-by-quote endpoint creates an `ask` session, renders quote + question, and attaches SSE stream
+    app.post("/questions/1/ai/ask")
+        .header("sec-fetch-site", "same-origin")
+        .form(&[
+            ("quote", "Файл-серверные — программные компоненты взаимодействуют с данными"),
+            ("message", "В чём главное отличие от клиент-серверных?"),
+        ])
+        .await
+        .assert_ok()
+        .assert_see("Файл-серверные — программные компоненты взаимодействуют с данными")
+        .assert_see("В чём главное отличие от клиент-серверных?")
+        .assert_see_html("data-acp-stream-url=");
+
+    let sessions = repo::list_acp_sessions_for_question(1).await.unwrap();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].mode, TutorMode::Ask.as_str());
 
     app.get("/tickets")
         .await

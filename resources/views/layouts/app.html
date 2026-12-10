@@ -232,9 +232,170 @@
       });
     }
 
+    function initNotesAskSelection() {
+      const notes = document.getElementById("ticket-notes-body");
+      const fab = document.getElementById("notes-selection-fab");
+      const popover = document.getElementById("notes-ask-popover");
+      const quotePreview = document.getElementById("notes-ask-quote-preview");
+      const form = document.getElementById("notes-ask-form");
+      const input = document.getElementById("notes-ask-input");
+      const closeBtn = document.getElementById("notes-ask-close");
+      if (!notes || !fab || !popover || !form || !input) return;
+
+      const questionId = notes.getAttribute("data-question-id");
+      let activeQuote = "";
+      let lastRect = null;
+
+      const hideFab = () => fab.classList.add("hidden");
+      const hidePopover = () => {
+        popover.classList.add("hidden");
+        input.value = "";
+      };
+
+      const clampPosition = (x, y, width, height) => {
+        const pad = 12;
+        const left = Math.max(pad, Math.min(x, window.innerWidth - width - pad));
+        const top = Math.max(pad, Math.min(y, window.innerHeight - height - pad));
+        return { left, top };
+      };
+
+      const showFabForSelection = () => {
+        if (!popover.classList.contains("hidden")) return;
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+          hideFab();
+          return;
+        }
+        const range = sel.getRangeAt(0);
+        if (!notes.contains(range.commonAncestorContainer)) {
+          hideFab();
+          return;
+        }
+        const text = sel.toString().trim();
+        if (text.length < 2) {
+          hideFab();
+          return;
+        }
+
+        const rect = range.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) {
+          hideFab();
+          return;
+        }
+
+        activeQuote = text.slice(0, 1500);
+        lastRect = rect;
+
+        fab.classList.remove("hidden");
+        const fabW = fab.offsetWidth || 140;
+        const fabH = fab.offsetHeight || 34;
+        const preferredY = rect.top > fabH + 18 ? rect.top - fabH - 10 : rect.bottom + 10;
+        const pos = clampPosition(rect.left + rect.width / 2 - fabW / 2, preferredY, fabW, fabH);
+        fab.style.left = pos.left + "px";
+        fab.style.top = pos.top + "px";
+      };
+
+      const submitAsk = (questionText) => {
+        const trimmed = (questionText || "").trim();
+        const message = trimmed || "Объясни этот фрагмент конспекта простыми словами.";
+        const panel = document.getElementById("ai-panel");
+        const askSessionId = panel ? (panel.getAttribute("data-ask-session-id") || "") : "";
+
+        hidePopover();
+        hideFab();
+        const sel = window.getSelection();
+        if (sel) sel.removeAllRanges();
+
+        if (typeof htmx !== "undefined") {
+          htmx.ajax("POST", "/questions/" + questionId + "/ai/ask", {
+            target: "#ai-panel",
+            swap: "outerHTML",
+            values: {
+              quote: activeQuote,
+              message: message,
+              session_id: askSessionId,
+            },
+          });
+        }
+
+        if (panel && window.innerWidth < 1024) {
+          panel.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      };
+
+      notes.addEventListener("mouseup", () => setTimeout(showFabForSelection, 10));
+      notes.addEventListener("keyup", () => setTimeout(showFabForSelection, 10));
+      notes.addEventListener("touchend", () => setTimeout(showFabForSelection, 60));
+
+      fab.addEventListener("mousedown", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      });
+
+      fab.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (!activeQuote) return;
+        hideFab();
+        quotePreview.textContent = activeQuote;
+        popover.classList.remove("hidden");
+
+        const popW = popover.offsetWidth || 350;
+        const popH = popover.offsetHeight || 200;
+        const anchorRect = lastRect || { left: window.innerWidth / 2, top: 120, bottom: 150, width: 0 };
+        const preferredY = anchorRect.bottom + 12 + popH < window.innerHeight
+          ? anchorRect.bottom + 12
+          : anchorRect.top - popH - 12;
+        const pos = clampPosition(anchorRect.left + anchorRect.width / 2 - popW / 2, preferredY, popW, popH);
+        popover.style.left = pos.left + "px";
+        popover.style.top = pos.top + "px";
+        input.focus();
+      });
+
+      form.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        submitAsk(input.value);
+      });
+
+      popover.querySelectorAll("[data-quick-ask]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          submitAsk(btn.getAttribute("data-quick-ask"));
+        });
+      });
+
+      if (closeBtn) {
+        closeBtn.addEventListener("click", () => {
+          hidePopover();
+          hideFab();
+        });
+      }
+
+      document.addEventListener("mousedown", (ev) => {
+        if (fab.contains(ev.target) || popover.contains(ev.target)) return;
+        if (!popover.classList.contains("hidden")) {
+          hidePopover();
+        }
+        if (!notes.contains(ev.target)) {
+          hideFab();
+        }
+      });
+
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") {
+          hidePopover();
+          hideFab();
+        }
+      });
+
+      window.addEventListener("scroll", () => {
+        if (!fab.classList.contains("hidden")) hideFab();
+      }, { passive: true });
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
       initAcpStreams(document);
       highlightCodeBlocks(document);
+      initNotesAskSelection();
     });
     document.body.addEventListener("htmx:afterSwap", (ev) => {
       initAcpStreams(ev.target);

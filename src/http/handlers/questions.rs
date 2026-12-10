@@ -47,28 +47,35 @@ pub struct FamiliarityInput {
 pub struct RenderedAiMessage {
     pub id: i64,
     pub role: String,
+    pub quote: Option<String>,
     pub content: String,
     pub html: String,
     pub created_at: String,
 }
 
+pub fn render_ai_message(m: AcpMessageRow) -> RenderedAiMessage {
+    let (quote, content) = if m.role == "user" {
+        crate::acp::prompts::decode_user_message_with_quote(&m.content)
+    } else {
+        (None, m.content)
+    };
+    let html = if m.role == "assistant" {
+        markdown_to_html(&content)
+    } else {
+        String::new()
+    };
+    RenderedAiMessage {
+        id: m.id,
+        role: m.role,
+        quote,
+        content,
+        html,
+        created_at: m.created_at,
+    }
+}
+
 pub fn render_ai_messages(msgs: Vec<AcpMessageRow>) -> Vec<RenderedAiMessage> {
-    msgs.into_iter()
-        .map(|m| {
-            let html = if m.role == "assistant" {
-                markdown_to_html(&m.content)
-            } else {
-                String::new()
-            };
-            RenderedAiMessage {
-                id: m.id,
-                role: m.role,
-                content: m.content,
-                html,
-                created_at: m.created_at,
-            }
-        })
-        .collect()
+    msgs.into_iter().map(render_ai_message).collect()
 }
 
 fn filter_and_sort(all: Vec<QuestionWithSubs>, f: &CatalogQuery) -> Vec<QuestionWithSubs> {
