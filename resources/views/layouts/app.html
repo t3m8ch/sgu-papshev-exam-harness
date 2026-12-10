@@ -165,11 +165,25 @@
       } catch (_) {}
     }
 
+    function isNearBottom(el, threshold) {
+      if (!el) return false;
+      const pad = typeof threshold === "number" ? threshold : 96;
+      return el.scrollHeight - el.scrollTop - el.clientHeight <= pad;
+    }
+
+    function scrollChatToBottom(el) {
+      if (!el) return;
+      el.scrollTop = el.scrollHeight;
+      requestAnimationFrame(() => {
+        el.scrollTop = el.scrollHeight;
+      });
+    }
+
     function setAiExpanded(expanded) {
       document.body.classList.toggle("ai-expanded", !!expanded);
       if (expanded) {
         const log = document.getElementById("ai-chat-log");
-        if (log) log.scrollTop = log.scrollHeight;
+        if (log) scrollChatToBottom(log);
       }
     }
 
@@ -206,10 +220,7 @@
         let buffer = "";
         const es = new EventSource(url);
 
-        const scrollBottom = () => {
-          const log = node.closest("#ai-chat-log");
-          if (log) log.scrollTop = log.scrollHeight;
-        };
+        const getChatLog = () => node.closest("#ai-chat-log");
 
         es.addEventListener("status", (ev) => {
           try {
@@ -222,14 +233,18 @@
           try {
             const data = JSON.parse(ev.data);
             if (data.text) {
+              const log = getChatLog();
+              const stick = isNearBottom(log);
               buffer += data.text;
               target.textContent = buffer;
-              scrollBottom();
+              if (stick) log.scrollTop = log.scrollHeight;
             }
           } catch (_) {}
         });
 
         es.addEventListener("done", (ev) => {
+          const log = getChatLog();
+          const stick = isNearBottom(log);
           try {
             const data = JSON.parse(ev.data);
             if (data.html) {
@@ -246,16 +261,19 @@
           } catch (_) {}
           if (statusEl) statusEl.remove();
           es.close();
-          scrollBottom();
+          if (stick) scrollChatToBottom(log);
         });
 
         es.addEventListener("turn_error", (ev) => {
+          const log = getChatLog();
+          const stick = isNearBottom(log);
           try {
             const data = JSON.parse(ev.data);
-            target.innerHTML = '<div class="alert alert-error text-sm py-2">' + (data.error || "Ошибка ACP") + "</div>";
+            target.innerHTML = '<div class="alert alert-error text-sm py-2 break-words">' + (data.error || "Ошибка ACP") + "</div>";
           } catch (_) {}
           if (statusEl) statusEl.remove();
           es.close();
+          if (stick) scrollChatToBottom(log);
         });
 
         es.onerror = () => {
@@ -441,14 +459,29 @@
       }, { passive: true });
     }
 
+    let pendingChatAutoScroll = false;
+
     document.addEventListener("DOMContentLoaded", () => {
       initAcpStreams(document);
       highlightCodeBlocks(document);
       initNotesAskSelection();
     });
+    document.body.addEventListener("htmx:beforeSwap", (ev) => {
+      const target = ev.detail && ev.detail.target;
+      if (!target) return;
+      if (target.id === "ai-chat-log" || target.id === "ai-panel") {
+        const log = document.getElementById("ai-chat-log");
+        pendingChatAutoScroll = isNearBottom(log);
+      }
+    });
     document.body.addEventListener("htmx:afterSwap", (ev) => {
       initAcpStreams(ev.target);
       highlightCodeBlocks(ev.target);
+      if (pendingChatAutoScroll) {
+        pendingChatAutoScroll = false;
+        const log = document.getElementById("ai-chat-log");
+        if (log) scrollChatToBottom(log);
+      }
     });
     document.body.addEventListener("htmx:oobAfterSwap", (ev) => {
       initAcpStreams(ev.target);
