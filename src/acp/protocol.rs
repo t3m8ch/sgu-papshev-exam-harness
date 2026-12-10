@@ -50,6 +50,19 @@ pub fn build_session_new_request(id: u64, cwd: &str) -> Value {
     })
 }
 
+pub fn build_session_load_request(id: u64, session_id: &str, cwd: &str) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": "session/load",
+        "params": {
+            "sessionId": session_id,
+            "cwd": cwd,
+            "mcpServers": []
+        }
+    })
+}
+
 pub fn build_session_prompt_request(id: u64, session_id: &str, text: &str) -> Value {
     json!({
         "jsonrpc": "2.0",

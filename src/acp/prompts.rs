@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::db::models::{QuestionWithSubs, SubquestionRow, familiarity_label};
+use crate::db::models::{AcpMessageRow, QuestionWithSubs, SubquestionRow, familiarity_label};
 
 const QUOTE_PREFIX: &str = "[[QUOTE]]";
 const QUOTE_SUFFIX: &str = "[[/QUOTE]]\n";
@@ -281,5 +281,76 @@ pub fn build_followup_prompt(
         question.title,
         mode.display_title(),
         user_message.trim(),
+    )
+}
+
+pub fn build_recovery_prompt(
+    question: &QuestionWithSubs,
+    target_sub: Option<&SubquestionRow>,
+    mode: TutorMode,
+    notes_text: &str,
+    all_questions: &[QuestionWithSubs],
+    prior_messages: &[AcpMessageRow],
+    latest_user_message: &str,
+    latest_quote: Option<&str>,
+) -> String {
+    let ctx = build_question_context(question, target_sub, notes_text);
+    let course_map = build_course_map(all_questions);
+
+    let relevant: Vec<&AcpMessageRow> = prior_messages
+        .iter()
+        .filter(|m| m.role == "user" || m.role == "assistant")
+        .collect();
+    let tail_start = relevant.len().saturating_sub(12);
+    let history_section = if relevant[tail_start..].is_empty() {
+        String::new()
+    } else {
+        let lines: Vec<String> = relevant[tail_start..]
+            .iter()
+            .map(|m| {
+                if m.role == "user" {
+                    let (q, body) = decode_user_message_with_quote(&m.content);
+                    match q {
+                        Some(quote) => format!(
+                            "**Студент** (цитата: «{}»):\n{}",
+                            truncate_chars(&quote, 400),
+                            truncate_chars(&body, 1_500)
+                        ),
+                        None => format!("**Студент**:\n{}", truncate_chars(&body, 1_500)),
+                    }
+                } else {
+                    format!("**Тьютор**:\n{}", truncate_chars(&m.content, 2_500))
+                }
+            })
+            .collect();
+        format!(
+            "\n\n## Предыдущая история этого диалога (восстановлена после перезапуска сессии):\n{}",
+            lines.join("\n\n---\n\n")
+        )
+    };
+
+    let quote_section = match latest_quote.map(str::trim).filter(|q| !q.is_empty()) {
+        Some(q) => format!(
+            "\n\n## Выделенный студентом фрагмент конспекта:\n> {}\n",
+            truncate_chars(q, 1_500).replace('\n', "\n> ")
+        ),
+        None => String::new(),
+    };
+
+    let mode_hint = if mode == TutorMode::Ask {
+        "Ответь чётко, по существу и без воды, опираясь на конспект билета и историю диалога выше."
+    } else {
+        "Продолжи диалог в том же режиме, опираясь на конспект билета и историю диалога выше."
+    };
+
+    format!(
+        "Ты — понятный и точный экзаменационный тьютор по дисциплине «Проектирование информационных систем» (СГУ, экзамен Папшева). Отвечай на русском языке в формате Markdown.\n\
+         Сессия ACP была переподключена после перезапуска, поэтому ниже передан полный контекст и предыдущие реплики этого диалога — продолжай его естественно, не упоминай технические детали переподключения.\n\
+         Тебе доступны материалы всего курса: ниже дана карта всех 40 вопросов (с путями к `data/tickets/sections/*.typ`) и конспект текущего вопроса (только чтение, файлы не изменяй).\n\n\
+         {ctx}{course_map}{history_section}{quote_section}\n\n\
+         ## Новое сообщение студента (режим: {}):\n{}\n\n\
+         ## Инструкция:\n{mode_hint}",
+        mode.display_title(),
+        latest_user_message.trim(),
     )
 }

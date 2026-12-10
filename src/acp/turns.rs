@@ -129,6 +129,12 @@ pub fn markdown_to_html(md: &str) -> String {
     format!(r#"<div class="ai-markdown">{body}</div>"#)
 }
 
+fn is_session_not_found_error(err: &str) -> bool {
+    let lower = err.to_lowercase();
+    lower.contains("session not found") || lower.contains("unknown session")
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_acp_turn(
     acp: Arc<AcpManager>,
     turns: Arc<TurnRegistry>,
@@ -136,76 +142,170 @@ pub fn spawn_acp_turn(
     local_session_id: String,
     existing_acp_session_id: Option<String>,
     prompt_text: String,
+    mut recovery_prompt: Option<String>,
     question_id: i64,
     record_study_event: bool,
 ) {
     turns.create_turn(&turn_id);
 
     laravel::task::spawn(async move {
-        let acp_sid = match existing_acp_session_id {
-            Some(sid) if !sid.is_empty() => sid,
+        let (mut acp_sid, mut active_prompt, mut used_recovery) = match existing_acp_session_id {
+            Some(sid) if !sid.is_empty() => {
+                if acp.is_session_loaded(&sid).await {
+                    (sid, prompt_text, false)
+                } else {
+                    match acp.load_session(&sid).await {
+                        Ok(()) => (sid, prompt_text, false),
+                        Err(load_err) => {
+                            tracing::info!(
+                                target: "acp::turns",
+                                "ACP session/load failed for {sid} ({load_err}); creating a fresh session with SQLite history"
+                            );
+                            match acp.create_session().await {
+                                Ok(new_sid) => {
+                                    let _ = repo::update_acp_external_session_id(
+                                        &local_session_id,
+                                        &new_sid,
+                                    )
+                                    .await;
+                                    let fallback = recovery_prompt.take().unwrap_or(prompt_text);
+                                    (new_sid, fallback, true)
+                                }
+                                Err(err) => {
+                                    let msg =
+                                        format!("Ошибка подключения к ACP Antigravity: {err}");
+                                    let _ = repo::append_acp_message(
+                                        &local_session_id,
+                                        "error",
+                                        &msg,
+                                    )
+                                    .await;
+                                    turns.mark_error(&turn_id, html_escape(&msg));
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             _ => match acp.create_session().await {
                 Ok(sid) => {
                     let _ = repo::update_acp_external_session_id(&local_session_id, &sid).await;
-                    sid
+                    (sid, prompt_text, true)
                 }
                 Err(err) => {
                     let msg = format!("Ошибка подключения к ACP Antigravity: {err}");
                     let _ = repo::append_acp_message(&local_session_id, "error", &msg).await;
-                    turns.mark_error(&turn_id, msg);
+                    turns.mark_error(&turn_id, html_escape(&msg));
                     return;
                 }
             },
         };
 
-        let mut rx: mpsc::UnboundedReceiver<StreamEvent> =
-            match acp.send_prompt(&acp_sid, prompt_text).await {
-                Ok(rx) => rx,
-                Err(err) => {
-                    let msg = format!("Не удалось отправить запрос в ACP: {err}");
-                    let _ = repo::append_acp_message(&local_session_id, "error", &msg).await;
-                    turns.mark_error(&turn_id, msg);
-                    return;
-                }
-            };
-
-        let mut full_text = String::new();
-        while let Some(ev) = rx.recv().await {
-            match ev {
-                StreamEvent::Chunk(chunk) => {
-                    full_text.push_str(&chunk);
-                    turns.append_chunk(&turn_id, &chunk);
-                }
-                StreamEvent::Thought(thought) => {
-                    turns.append_thought(&turn_id, &thought);
-                }
-                StreamEvent::Tool(tool) => {
-                    turns.set_tool_hint(&turn_id, &tool);
-                }
-                StreamEvent::Done(_) => {
-                    let final_text = if full_text.trim().is_empty() {
-                        "_(Агент завершил ответ без текста)_".to_string()
-                    } else {
-                        full_text.clone()
-                    };
-                    let _ = repo::append_acp_message(&local_session_id, "assistant", &final_text).await;
-                    if record_study_event {
-                        let _ = repo::record_study_event(question_id, None, "ai_session", None, None).await;
+        loop {
+            let mut rx: mpsc::UnboundedReceiver<StreamEvent> =
+                match acp.send_prompt(&acp_sid, active_prompt.clone()).await {
+                    Ok(rx) => rx,
+                    Err(err) => {
+                        let msg = format!("Не удалось отправить запрос в ACP: {err}");
+                        let _ = repo::append_acp_message(&local_session_id, "error", &msg).await;
+                        turns.mark_error(&turn_id, html_escape(&msg));
+                        return;
                     }
-                    let rendered = markdown_to_html(&final_text);
-                    turns.mark_done(&turn_id, rendered);
-                    return;
+                };
+
+            let mut full_text = String::new();
+            let mut should_retry_with_new_session = false;
+
+            while let Some(ev) = rx.recv().await {
+                match ev {
+                    StreamEvent::Chunk(chunk) => {
+                        full_text.push_str(&chunk);
+                        turns.append_chunk(&turn_id, &chunk);
+                    }
+                    StreamEvent::Thought(thought) => {
+                        turns.append_thought(&turn_id, &thought);
+                    }
+                    StreamEvent::Tool(tool) => {
+                        turns.set_tool_hint(&turn_id, &tool);
+                    }
+                    StreamEvent::Done(_) => {
+                        let final_text = if full_text.trim().is_empty() {
+                            "_(Агент завершил ответ без текста)_".to_string()
+                        } else {
+                            full_text.clone()
+                        };
+                        let _ = repo::append_acp_message(&local_session_id, "assistant", &final_text)
+                            .await;
+                        if record_study_event {
+                            let _ = repo::record_study_event(
+                                question_id,
+                                None,
+                                "ai_session",
+                                None,
+                                None,
+                            )
+                            .await;
+                        }
+                        let rendered = markdown_to_html(&final_text);
+                        turns.mark_done(&turn_id, rendered);
+                        return;
+                    }
+                    StreamEvent::Error(err) => {
+                        if full_text.is_empty()
+                            && !used_recovery
+                            && is_session_not_found_error(&err)
+                        {
+                            tracing::info!(
+                                target: "acp::turns",
+                                "ACP returned Session not found for {acp_sid}; recreating session with SQLite history"
+                            );
+                            acp.invalidate_session(&acp_sid).await;
+                            match acp.create_session().await {
+                                Ok(new_sid) => {
+                                    let _ = repo::update_acp_external_session_id(
+                                        &local_session_id,
+                                        &new_sid,
+                                    )
+                                    .await;
+                                    acp_sid = new_sid;
+                                    if let Some(fallback) = recovery_prompt.take() {
+                                        active_prompt = fallback;
+                                    }
+                                    used_recovery = true;
+                                    should_retry_with_new_session = true;
+                                    break;
+                                }
+                                Err(create_err) => {
+                                    let msg = format!(
+                                        "Не удалось пересоздать сессию ACP: {create_err}"
+                                    );
+                                    let _ = repo::append_acp_message(
+                                        &local_session_id,
+                                        "error",
+                                        &msg,
+                                    )
+                                    .await;
+                                    turns.mark_error(&turn_id, html_escape(&msg));
+                                    return;
+                                }
+                            }
+                        }
+
+                        let msg = if full_text.trim().is_empty() {
+                            format!("ACP ошибка: {err}")
+                        } else {
+                            format!("{full_text}\n\n_ACP прервано: {err}_")
+                        };
+                        let _ = repo::append_acp_message(&local_session_id, "error", &msg).await;
+                        turns.mark_error(&turn_id, html_escape(&msg));
+                        return;
+                    }
                 }
-                StreamEvent::Error(err) => {
-                    let msg = if full_text.trim().is_empty() {
-                        format!("ACP ошибка: {err}")
-                    } else {
-                        format!("{full_text}\n\n_ACP прервано: {err}_")
-                    };
-                    let _ = repo::append_acp_message(&local_session_id, "error", &msg).await;
-                    turns.mark_error(&turn_id, html_escape(&msg));
-                    return;
-                }
+            }
+
+            if !should_retry_with_new_session {
+                return;
             }
         }
     });

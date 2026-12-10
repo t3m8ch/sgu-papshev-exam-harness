@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -12,7 +12,8 @@ use tokio::sync::{Mutex, mpsc, oneshot};
 
 use crate::acp::protocol::{
     AcpStatus, StreamEvent, build_initialize_request, build_permission_response,
-    build_session_new_request, build_session_prompt_request, parse_session_update,
+    build_session_load_request, build_session_new_request, build_session_prompt_request,
+    parse_session_update,
 };
 
 #[derive(Debug, Clone)]
@@ -41,9 +42,11 @@ struct AcpProcess {
     writer_tx: mpsc::UnboundedSender<String>,
     pending: Arc<StdMutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>,
     subscribers: Arc<StdMutex<HashMap<String, mpsc::UnboundedSender<StreamEvent>>>>,
+    loaded_sessions: StdMutex<HashSet<String>>,
     next_id: AtomicU64,
     server_name: String,
     server_version: String,
+    supports_load_session: bool,
     _child: Child,
 }
 
@@ -257,9 +260,11 @@ impl AcpManager {
             writer_tx,
             pending,
             subscribers,
+            loaded_sessions: StdMutex::new(HashSet::new()),
             next_id: AtomicU64::new(1),
             server_name: String::new(),
             server_version: String::new(),
+            supports_load_session: false,
             _child: child,
         };
 
@@ -277,6 +282,11 @@ impl AcpManager {
             .and_then(|v| v.as_str())
             .unwrap_or("unknown")
             .to_string();
+        proc.supports_load_session = init_res
+            .pointer("/agentCapabilities/loadSession")
+            .or_else(|| init_res.pointer("/agentCapabilities/load_session"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
 
         Ok(proc)
     }
@@ -301,11 +311,69 @@ impl AcpManager {
             )
             .await?;
 
-        res.get("sessionId")
+        let sid = res
+            .get("sessionId")
             .or_else(|| res.get("session_id"))
             .and_then(|v| v.as_str())
             .map(str::to_string)
-            .ok_or_else(|| "ACP `session/new` response missing sessionId".to_string())
+            .ok_or_else(|| "ACP `session/new` response missing sessionId".to_string())?;
+
+        proc.loaded_sessions
+            .lock()
+            .expect("loaded_sessions lock")
+            .insert(sid.clone());
+        Ok(sid)
+    }
+
+    pub async fn is_session_loaded(&self, acp_session_id: &str) -> bool {
+        let conn_opt = self.conn.lock().expect("conn lock").clone();
+        match conn_opt {
+            Some(proc) if !proc.is_closed() => proc
+                .loaded_sessions
+                .lock()
+                .expect("loaded_sessions lock")
+                .contains(acp_session_id),
+            _ => false,
+        }
+    }
+
+    pub async fn invalidate_session(&self, acp_session_id: &str) {
+        let conn_opt = self.conn.lock().expect("conn lock").clone();
+        if let Some(proc) = conn_opt {
+            proc.loaded_sessions
+                .lock()
+                .expect("loaded_sessions lock")
+                .remove(acp_session_id);
+        }
+    }
+
+    pub async fn load_session(&self, acp_session_id: &str) -> Result<(), String> {
+        let proc = self.ensure_connected().await?;
+        if proc
+            .loaded_sessions
+            .lock()
+            .expect("loaded_sessions lock")
+            .contains(acp_session_id)
+        {
+            return Ok(());
+        }
+        if !proc.supports_load_session {
+            return Err("ACP server does not support session/load".to_string());
+        }
+
+        let cwd = self.config.cwd.to_string_lossy().to_string();
+        let sid = acp_session_id.to_string();
+        proc.request(
+            |id| build_session_load_request(id, &sid, &cwd),
+            Duration::from_secs(20),
+        )
+        .await?;
+
+        proc.loaded_sessions
+            .lock()
+            .expect("loaded_sessions lock")
+            .insert(sid);
+        Ok(())
     }
 
     pub async fn send_prompt(

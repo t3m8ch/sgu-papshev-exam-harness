@@ -1,4 +1,6 @@
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 
 use chrono::Utc;
 use laravel::Application;
@@ -7,11 +9,13 @@ use serde_json::Value;
 
 use sgu_papshev_exam_harness::acp::client::{AcpConfig, AcpManager};
 use sgu_papshev_exam_harness::acp::prompts::{
-    TutorMode, build_ask_prompt, decode_user_message_with_quote, encode_user_message_with_quote,
+    TutorMode, build_ask_prompt, build_recovery_prompt, decode_user_message_with_quote,
+    encode_user_message_with_quote,
 };
 use sgu_papshev_exam_harness::acp::protocol::{
     AcpStatus, StreamEvent, build_permission_response, parse_session_update,
 };
+use sgu_papshev_exam_harness::acp::turns::{TurnRegistry, TurnStatus, spawn_acp_turn};
 use sgu_papshev_exam_harness::db::{repo, seeder};
 use sgu_papshev_exam_harness::domain::coverage::{StudyPhase, compute_coverage};
 use sgu_papshev_exam_harness::domain::scheduler::{PaceRole, PhaseMode, build_schedule};
@@ -488,6 +492,190 @@ done
     }
     assert_eq!(chunks, "Ответ готов");
     assert!(got_done);
+}
+
+#[laravel::test(app = test_app)]
+async fn test_acp_session_recovery_via_load_and_history_fallback() {
+    // 1. Native `session/load` succeeds after a backend restart (session not in memory yet)
+    let load_script = r#"
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  case "$line" in
+    *'"initialize"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true},"agentInfo":{"name":"Mock ACP","version":"0.0.2"}}}\n' "$id"
+      ;;
+    *'"session/load"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id"
+      ;;
+    *'"session/prompt"'*)
+      printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"persisted-77","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Продолжили через session/load"}}}}\n'
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"end_turn"}}\n' "$id"
+      ;;
+  esac
+done
+"#;
+
+    let mgr_load = Arc::new(AcpManager::new(AcpConfig {
+        command: "sh".to_string(),
+        args: vec!["-c".to_string(), load_script.to_string()],
+        cwd: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+    }));
+    let turns_load = Arc::new(TurnRegistry::default());
+
+    let local_sess_1 = repo::create_acp_session(
+        "local-load-1",
+        6,
+        None,
+        TutorMode::Ask.as_str(),
+        Some("persisted-77"),
+    )
+    .await
+    .unwrap();
+
+    spawn_acp_turn(
+        Arc::clone(&mgr_load),
+        Arc::clone(&turns_load),
+        "turn-load-1".to_string(),
+        local_sess_1.id.clone(),
+        local_sess_1.acp_session_id.clone(),
+        "пинг".to_string(),
+        Some("FALLBACK_NOT_NEEDED".to_string()),
+        6,
+        false,
+    );
+
+    let mut snap_ok = false;
+    for _ in 0..40 {
+        if let Some((snap, _)) = turns_load.snapshot("turn-load-1")
+            && snap.status == TurnStatus::Done
+        {
+            assert_eq!(snap.raw_text, "Продолжили через session/load");
+            snap_ok = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(snap_ok, "turn-load-1 did not finish via session/load");
+    assert_eq!(
+        repo::get_acp_session("local-load-1")
+            .await
+            .unwrap()
+            .unwrap()
+            .acp_session_id
+            .as_deref(),
+        Some("persisted-77")
+    );
+
+    // 2. When `session/load` fails with Session not found, automatically recreate session and replay SQLite history
+    let fallback_script = r#"
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  case "$line" in
+    *'"initialize"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true},"agentInfo":{"name":"Mock ACP","version":"0.0.2"}}}\n' "$id"
+      ;;
+    *'"session/load"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32000,"message":"Session not found: stale-99"}}\n' "$id"
+      ;;
+    *'"session/new"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"recreated-100"}}\n' "$id"
+      ;;
+    *'"session/prompt"'*)
+      case "$line" in
+        *'RECOVERY_HISTORY_MARKER'*)
+          printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"recreated-100","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Восстановлено с историей"}}}}\n'
+          printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"end_turn"}}\n' "$id"
+          ;;
+        *)
+          printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32000,"message":"Expected recovery prompt"}}\n' "$id"
+          ;;
+      esac
+      ;;
+  esac
+done
+"#;
+
+    let mgr_fb = Arc::new(AcpManager::new(AcpConfig {
+        command: "sh".to_string(),
+        args: vec!["-c".to_string(), fallback_script.to_string()],
+        cwd: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+    }));
+    let turns_fb = Arc::new(TurnRegistry::default());
+
+    let local_sess_2 = repo::create_acp_session(
+        "local-fallback-2",
+        6,
+        None,
+        TutorMode::Ask.as_str(),
+        Some("stale-99"),
+    )
+    .await
+    .unwrap();
+    repo::append_acp_message(&local_sess_2.id, "user", "Старый вопрос про ГОСТ")
+        .await
+        .unwrap();
+    repo::append_acp_message(&local_sess_2.id, "assistant", "Старый ответ про ГОСТ 34")
+        .await
+        .unwrap();
+    repo::append_acp_message(&local_sess_2.id, "error", "Старая ошибка, не должна попасть")
+        .await
+        .unwrap();
+
+    let all_questions = repo::list_questions_with_subs().await.unwrap();
+    let q6 = all_questions.iter().find(|q| q.id == 6).unwrap();
+    let prior = repo::list_acp_messages(&local_sess_2.id).await.unwrap();
+    let rebuilt = build_recovery_prompt(
+        q6,
+        None,
+        TutorMode::Ask,
+        "Конспект вопроса 6",
+        &all_questions,
+        &prior,
+        "пинг RECOVERY_HISTORY_MARKER",
+        None,
+    );
+    assert!(rebuilt.contains("Старый вопрос про ГОСТ"));
+    assert!(rebuilt.contains("Старый ответ про ГОСТ 34"));
+    assert!(!rebuilt.contains("Старая ошибка, не должна попасть"));
+
+    spawn_acp_turn(
+        Arc::clone(&mgr_fb),
+        Arc::clone(&turns_fb),
+        "turn-fallback-2".to_string(),
+        local_sess_2.id.clone(),
+        local_sess_2.acp_session_id.clone(),
+        "пинг".to_string(),
+        Some(rebuilt),
+        6,
+        false,
+    );
+
+    let mut fb_ok = false;
+    for _ in 0..40 {
+        if let Some((snap, _)) = turns_fb.snapshot("turn-fallback-2")
+            && snap.status == TurnStatus::Done
+        {
+            assert_eq!(snap.raw_text, "Восстановлено с историей");
+            fb_ok = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(fb_ok, "turn-fallback-2 did not recover via session/new");
+
+    // SQLite external ACP session ID must now point to the newly created session
+    assert_eq!(
+        repo::get_acp_session("local-fallback-2")
+            .await
+            .unwrap()
+            .unwrap()
+            .acp_session_id
+            .as_deref(),
+        Some("recreated-100")
+    );
+    let msgs = repo::list_acp_messages("local-fallback-2").await.unwrap();
+    assert_eq!(msgs.last().unwrap().role, "assistant");
+    assert_eq!(msgs.last().unwrap().content, "Восстановлено с историей");
 }
 
 #[test]

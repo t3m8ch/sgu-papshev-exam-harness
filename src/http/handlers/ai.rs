@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::acp::client::AcpManager;
 use crate::acp::prompts::{
     TutorMode, build_ask_followup_prompt, build_ask_prompt, build_followup_prompt,
-    build_initial_prompt, encode_user_message_with_quote,
+    build_initial_prompt, build_recovery_prompt, encode_user_message_with_quote,
 };
 use crate::acp::protocol::AcpStatus;
 use crate::acp::turns::{TurnRegistry, spawn_acp_turn, sse_for_turn};
@@ -107,6 +107,7 @@ pub async fn start_session(
         session.id.clone(),
         None,
         full_prompt,
+        None,
         question_id,
         true,
     );
@@ -169,50 +170,58 @@ pub async fn ask_question(
         None => None,
     };
 
-    let (session, prompt_text, record_event) = if let Some(existing) = reusable_session {
-        let stored_msg = encode_user_message_with_quote(quote_clean, &user_question);
-        repo::append_acp_message(&existing.id, "user", &stored_msg).await?;
+    let (session, prompt_text, recovery_prompt, record_event) =
+        if let Some(existing) = reusable_session {
+            let prior_messages = repo::list_acp_messages(&existing.id).await?;
+            let stored_msg = encode_user_message_with_quote(quote_clean, &user_question);
+            repo::append_acp_message(&existing.id, "user", &stored_msg).await?;
 
-        let prompt = if existing.acp_session_id.is_some() {
-            build_ask_followup_prompt(&question, &user_question, quote_clean)
+            let all_questions = repo::list_questions_with_subs().await?;
+            let base_path = laravel::config().app.base_path.clone();
+            let notes_text =
+                extract_question_notes_text(&question.title, &question.source_files, &base_path);
+            let rebuilt = build_recovery_prompt(
+                &question,
+                None,
+                TutorMode::Ask,
+                &notes_text,
+                &all_questions,
+                &prior_messages,
+                &user_question,
+                quote_clean,
+            );
+
+            if existing.acp_session_id.is_some() {
+                let followup = build_ask_followup_prompt(&question, &user_question, quote_clean);
+                (existing, followup, Some(rebuilt), false)
+            } else {
+                (existing, rebuilt, None, false)
+            }
         } else {
             let all_questions = repo::list_questions_with_subs().await?;
             let base_path = laravel::config().app.base_path.clone();
-            let notes_text = extract_question_notes_text(&question.title, &question.source_files, &base_path);
-            let (_, full_prompt) = build_ask_prompt(
+            let notes_text =
+                extract_question_notes_text(&question.title, &question.source_files, &base_path);
+            let (stored_display, full_prompt) = build_ask_prompt(
                 &question,
                 &user_question,
                 quote_clean,
                 &notes_text,
                 &all_questions,
             );
-            full_prompt
-        };
-        (existing, prompt, false)
-    } else {
-        let all_questions = repo::list_questions_with_subs().await?;
-        let base_path = laravel::config().app.base_path.clone();
-        let notes_text = extract_question_notes_text(&question.title, &question.source_files, &base_path);
-        let (stored_display, full_prompt) = build_ask_prompt(
-            &question,
-            &user_question,
-            quote_clean,
-            &notes_text,
-            &all_questions,
-        );
 
-        let local_session_id = Uuid::new_v4().to_string();
-        let created = repo::create_acp_session(
-            &local_session_id,
-            question_id,
-            None,
-            TutorMode::Ask.as_str(),
-            None,
-        )
-        .await?;
-        repo::append_acp_message(&created.id, "user", &stored_display).await?;
-        (created, full_prompt, true)
-    };
+            let local_session_id = Uuid::new_v4().to_string();
+            let created = repo::create_acp_session(
+                &local_session_id,
+                question_id,
+                None,
+                TutorMode::Ask.as_str(),
+                None,
+            )
+            .await?;
+            repo::append_acp_message(&created.id, "user", &stored_display).await?;
+            (created, full_prompt, None, true)
+        };
 
     let turn_id = Uuid::new_v4().to_string();
     spawn_acp_turn(
@@ -222,6 +231,7 @@ pub async fn ask_question(
         session.id.clone(),
         session.acp_session_id.clone(),
         prompt_text,
+        recovery_prompt,
         question_id,
         record_event,
     );
@@ -313,35 +323,40 @@ pub async fn send_message(
         .await?
         .or_abort(404)?;
 
+    let prior_messages = repo::list_acp_messages(&session.id).await?;
     let stored_msg = encode_user_message_with_quote(quote_clean, &user_msg);
     let saved_user = repo::append_acp_message(&session.id, "user", &stored_msg).await?;
     let rendered_user = render_ai_message(saved_user);
     let mode = TutorMode::from_param(&session.mode);
 
-    let prompt_text = if session.acp_session_id.is_some() {
-        if quote_clean.is_some() || mode == TutorMode::Ask {
+    let target_sub = session
+        .subquestion_id
+        .as_deref()
+        .and_then(|sid| question.subquestions.iter().find(|s| s.id == sid));
+    let all_questions = repo::list_questions_with_subs().await?;
+    let base_path = laravel::config().app.base_path.clone();
+    let notes_text =
+        extract_question_notes_text(&question.title, &question.source_files, &base_path);
+    let rebuilt = build_recovery_prompt(
+        &question,
+        target_sub,
+        mode,
+        &notes_text,
+        &all_questions,
+        &prior_messages,
+        &user_msg,
+        quote_clean,
+    );
+
+    let (prompt_text, recovery_prompt) = if session.acp_session_id.is_some() {
+        let followup = if quote_clean.is_some() || mode == TutorMode::Ask {
             build_ask_followup_prompt(&question, &user_msg, quote_clean)
         } else {
             build_followup_prompt(&question, &user_msg, mode)
-        }
+        };
+        (followup, Some(rebuilt))
     } else {
-        let all_questions = repo::list_questions_with_subs().await?;
-        let base_path = laravel::config().app.base_path.clone();
-        let notes_text = extract_question_notes_text(&question.title, &question.source_files, &base_path);
-        if mode == TutorMode::Ask || quote_clean.is_some() {
-            let (_, full) = build_ask_prompt(
-                &question,
-                &user_msg,
-                quote_clean,
-                &notes_text,
-                &all_questions,
-            );
-            full
-        } else {
-            let (_, base_ctx) =
-                build_initial_prompt(&question, None, mode, &notes_text, &all_questions);
-            format!("{base_ctx}\n\nРеплика студента:\n{user_msg}")
-        }
+        (rebuilt, None)
     };
 
     let turn_id = Uuid::new_v4().to_string();
@@ -352,6 +367,7 @@ pub async fn send_message(
         session.id.clone(),
         session.acp_session_id.clone(),
         prompt_text,
+        recovery_prompt,
         question.id,
         false,
     );

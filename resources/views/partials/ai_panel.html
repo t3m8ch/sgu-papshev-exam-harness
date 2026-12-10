@@ -107,7 +107,7 @@
             </div>
           </div>
         {% elif msg.role == 'error' %}
-          <div class="alert alert-error text-sm py-2.5">{{ msg.content }}</div>
+          <div class="alert alert-error text-sm py-2.5 break-words">{{ msg.content }}</div>
         {% else %}
           <div class="chat chat-start">
             <div class="chat-header text-xs opacity-65 mb-1 flex items-center gap-2">
@@ -147,7 +147,7 @@
             Копировать MD
           </button>
         </div>
-        <div class="chat-bubble bg-base-200 text-base-content text-sm max-w-full" data-stream-body>
+        <div class="chat-bubble bg-base-200 text-base-content text-sm max-w-full break-words" data-stream-body>
           <span class="opacity-60 text-xs">Подключение…</span>
         </div>
         <textarea data-md-source hidden></textarea>
