@@ -110,9 +110,21 @@
           <div class="alert alert-error text-sm py-2.5">{{ msg.content }}</div>
         {% else %}
           <div class="chat chat-start">
+            <div class="chat-header text-xs opacity-65 mb-1 flex items-center gap-2">
+              <span>Antigravity ACP</span>
+              <button
+                type="button"
+                onclick="copyAiMarkdown(this)"
+                class="btn btn-ghost btn-xs h-5 min-h-0 px-1.5 text-[11px] font-normal opacity-75 hover:opacity-100"
+                title="Скопировать ответ в формате Markdown"
+              >
+                Копировать MD
+              </button>
+            </div>
             <div class="chat-bubble bg-base-200 text-base-content text-sm max-w-full">
               {{ msg.html | safe }}
             </div>
+            <textarea data-md-source hidden>{{ msg.content }}</textarea>
           </div>
         {% endif %}
       {% endfor %}
@@ -120,14 +132,25 @@
 
     {% if active_turn_id %}
       <div class="chat chat-start" data-acp-stream-url="/ai/turns/{{ active_turn_id }}/stream">
-        <div class="chat-header text-xs opacity-65 mb-1 flex items-center gap-1.5">
+        <div class="chat-header text-xs opacity-65 mb-1 flex items-center gap-2">
+          <span>Antigravity ACP</span>
           <span data-stream-status class="badge badge-xs badge-ghost">
             <span class="loading loading-dots loading-xs mr-1"></span>думает…
           </span>
+          <button
+            type="button"
+            data-copy-md-btn
+            onclick="copyAiMarkdown(this)"
+            class="hidden btn btn-ghost btn-xs h-5 min-h-0 px-1.5 text-[11px] font-normal opacity-75 hover:opacity-100"
+            title="Скопировать ответ в формате Markdown"
+          >
+            Копировать MD
+          </button>
         </div>
         <div class="chat-bubble bg-base-200 text-base-content text-sm max-w-full" data-stream-body>
           <span class="opacity-60 text-xs">Подключение…</span>
         </div>
+        <textarea data-md-source hidden></textarea>
       </div>
     {% endif %}
   </div>

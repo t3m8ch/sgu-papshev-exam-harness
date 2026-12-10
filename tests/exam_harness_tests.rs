@@ -435,8 +435,18 @@ async fn test_http_routes_and_htmx_familiarity_update(app: Application) {
     assert_eq!(sessions.len(), 1);
     assert_eq!(sessions[0].mode, TutorMode::Ask.as_str());
 
-    // Clear the active session and verify clean empty AI panel + empty DB tables for it
+    // Append an assistant markdown message and verify the Copy MD button & raw markdown source render
     let sid = sessions[0].id.clone();
+    repo::append_acp_message(&sid, "assistant", "## Заголовок\n- Пункт **1**")
+        .await
+        .unwrap();
+    app.get(&format!("/questions/1/ai/session/{sid}"))
+        .await
+        .assert_ok()
+        .assert_see("Копировать MD")
+        .assert_see_html("<textarea data-md-source hidden>## Заголовок\n- Пункт **1**</textarea>");
+
+    // Clear the active session and verify clean empty AI panel + empty DB tables for it
     app.post(&format!("/questions/1/ai/session/{sid}/clear"))
         .header("sec-fetch-site", "same-origin")
         .await

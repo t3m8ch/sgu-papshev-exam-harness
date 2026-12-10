@@ -257,8 +257,12 @@ pub fn sse_for_turn(turns: Arc<TurnRegistry>, turn_id: String) -> EventStream {
             match snap.status {
                 TurnStatus::Done => {
                     let html = snap.final_html.unwrap_or_default();
-                    sse.send(Event::new("done", Json(json!({ "html": html }))))
-                        .await?;
+                    let markdown = snap.raw_text;
+                    sse.send(Event::new(
+                        "done",
+                        Json(json!({ "html": html, "markdown": markdown })),
+                    ))
+                    .await?;
                     break;
                 }
                 TurnStatus::Error => {

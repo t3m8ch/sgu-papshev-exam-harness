@@ -138,6 +138,33 @@
   </dialog>
 
   <script>
+    async function copyAiMarkdown(btn) {
+      const chat = btn.closest(".chat");
+      const src = chat ? chat.querySelector("textarea[data-md-source]") : null;
+      const md = src ? src.value : "";
+      if (!md) return;
+
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(md);
+        } else {
+          const tmp = document.createElement("textarea");
+          tmp.value = md;
+          tmp.style.position = "fixed";
+          tmp.style.opacity = "0";
+          document.body.appendChild(tmp);
+          tmp.select();
+          document.execCommand("copy");
+          tmp.remove();
+        }
+        const prev = btn.textContent;
+        btn.textContent = "✓ Скопировано";
+        setTimeout(() => {
+          btn.textContent = prev;
+        }, 1500);
+      } catch (_) {}
+    }
+
     function setAiExpanded(expanded) {
       document.body.classList.toggle("ai-expanded", !!expanded);
       if (expanded) {
@@ -208,6 +235,13 @@
             if (data.html) {
               target.innerHTML = data.html;
               highlightCodeBlocks(target);
+            }
+            const md = typeof data.markdown === "string" && data.markdown.length > 0 ? data.markdown : buffer;
+            const src = node.querySelector("textarea[data-md-source]");
+            const copyBtn = node.querySelector("[data-copy-md-btn]");
+            if (src && md) {
+              src.value = md;
+              if (copyBtn) copyBtn.classList.remove("hidden");
             }
           } catch (_) {}
           if (statusEl) statusEl.remove();
