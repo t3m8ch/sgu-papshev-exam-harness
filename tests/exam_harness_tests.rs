@@ -466,6 +466,20 @@ fn test_acp_protocol_parsers_and_permissions() {
     });
     let resp_mcp = build_permission_response(&serde_json::json!(104), &perm_mcp);
     assert_eq!(resp_mcp["result"]["outcome"]["optionId"], "allow");
+
+    let perm_subq = serde_json::json!({
+        "toolCall": {
+            "kind": "execute",
+            "name": "mcp_tutor_memory_subquestion_set_familiarity",
+            "title": "subquestion_set_familiarity"
+        },
+        "options": [
+            { "kind": "allow_once", "optionId": "allow" },
+            { "kind": "reject_once", "optionId": "deny" }
+        ]
+    });
+    let resp_subq = build_permission_response(&serde_json::json!(105), &perm_subq);
+    assert_eq!(resp_subq["result"]["outcome"]["optionId"], "allow");
 }
 
 #[tokio::test]
@@ -1079,7 +1093,9 @@ async fn test_mcp_memory_server_and_memory_ui(app: Application) {
         .assert_see("memory_add")
         .assert_see("memory_update")
         .assert_see("memory_delete")
-        .assert_see("memory_list");
+        .assert_see("memory_list")
+        .assert_see("subquestion_list")
+        .assert_see("subquestion_set_familiarity");
 
     // Validation error when question_id missing for scope='question'
     app.post("/api/mcp/memory")
@@ -1178,6 +1194,73 @@ async fn test_mcp_memory_server_and_memory_ui(app: Application) {
         .assert_json_path("result.isError", false);
 
     assert!(repo::list_all_tutor_memories().await.unwrap().is_empty());
+
+    // MCP subquestion_list & subquestion_set_familiarity
+    app.post("/api/mcp/memory")
+        .header("authorization", &auth)
+        .json(&serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "tools/call",
+            "params": {
+                "name": "subquestion_list",
+                "arguments": { "question_id": 7 }
+            }
+        }))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", false)
+        .assert_see("Что техническое задание фиксирует");
+
+    // Reject out-of-range level
+    app.post("/api/mcp/memory")
+        .header("authorization", &auth)
+        .json(&serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 8,
+            "method": "tools/call",
+            "params": {
+                "name": "subquestion_set_familiarity",
+                "arguments": { "subquestion_id": "7.2", "level": 5 }
+            }
+        }))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", true);
+
+    // Update subquestion 7.2 -> level 2 via MCP
+    app.post("/api/mcp/memory")
+        .header("authorization", &auth)
+        .json(&serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 9,
+            "method": "tools/call",
+            "params": {
+                "name": "subquestion_set_familiarity",
+                "arguments": {
+                    "subquestion_id": "7.2",
+                    "level": 2,
+                    "reason": "Уверенно назвал оба пункта"
+                }
+            }
+        }))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", false)
+        .assert_see("глубоко");
+
+    let q7_after = repo::get_question_with_subs(7).await.unwrap().unwrap();
+    let sub72 = q7_after.subquestions.iter().find(|s| s.id == "7.2").unwrap();
+    assert_eq!(sub72.familiarity, 2);
+
+    // Live UI progress-sync endpoint returns OOB updates reflecting level 2
+    app.get("/questions/7/progress-sync")
+        .await
+        .assert_ok()
+        .assert_see_html(r#"id="subq-7-2""#)
+        .assert_see_html(r#"hx-swap-oob="outerHTML""#)
+        .assert_see("(65/168)")
+        .assert_see("(36/168)");
 }
 
 #[laravel::test(app = test_app)]

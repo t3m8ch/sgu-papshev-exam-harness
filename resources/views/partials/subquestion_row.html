@@ -2,6 +2,7 @@
 {% set dom_id = "subq-" ~ (sub.id | replace(".", "-")) %}
 <div
   id="{{ dom_id }}"
+  {% if oob | default(false) %}hx-swap-oob="outerHTML"{% endif %}
   class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border px-4 py-3 transition-colors {% if sub.familiarity == 2 %}border-emerald-500/35 bg-emerald-500/5{% elif sub.familiarity == 1 %}border-amber-500/35 bg-amber-500/5{% else %}border-base-300/80 bg-base-100{% endif %}"
 >
   <div class="flex items-start gap-3 min-w-0">

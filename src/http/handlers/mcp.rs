@@ -2,7 +2,7 @@ use laravel::http::{Json, Response};
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-use crate::db::models::MEMORY_CATEGORIES;
+use crate::db::models::{MEMORY_CATEGORIES, familiarity_label};
 use crate::db::repo;
 
 #[derive(Debug, Clone)]
@@ -146,6 +146,45 @@ fn tool_definitions() -> Value {
                     },
                     "required": ["id"]
                 }
+            },
+            {
+                "name": "subquestion_list",
+                "description": "Получить актуальный список подвопросов указанного вопроса (1..40) и их текущую степень изученности (0 — не знаком, 1 — поверхностно, 2 — глубоко).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "question_id": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 40,
+                            "description": "Номер вопроса (1..40)."
+                        }
+                    },
+                    "required": ["question_id"]
+                }
+            },
+            {
+                "name": "subquestion_set_familiarity",
+                "description": "Обновить степень изученности конкретного подвопроса (например '7.2' или '21.3') на уровень 0 (не знаком), 1 (поверхностно) или 2 (глубоко). Вызывай после реальной проверки ответа студента в квизе/тренировке или по прямой просьбе студента.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "subquestion_id": {
+                            "type": "string",
+                            "description": "ID подвопроса, например '7.1', '7.5', '21.3'."
+                        },
+                        "level": {
+                            "type": "integer",
+                            "enum": [0, 1, 2],
+                            "description": "Новый уровень: 0 — не знаком, 1 — поверхностно, 2 — глубоко."
+                        },
+                        "reason": {
+                            "type": "string",
+                            "description": "Опциональное краткое обоснование оценки."
+                        }
+                    },
+                    "required": ["subquestion_id", "level"]
+                }
             }
         ]
     })
@@ -262,6 +301,91 @@ async fn execute_tool(name: &str, args: &Value) -> Value {
                     "deleted_id": id,
                 })),
                 Ok(false) => tool_err(format!("Memory #{id} not found")),
+                Err(err) => tool_err(format!("DB error: {err}")),
+            }
+        }
+        "subquestion_list" => {
+            let Some(qid) = args
+                .get("question_id")
+                .and_then(|v| v.as_i64())
+                .filter(|id| (1..=40).contains(id))
+            else {
+                return tool_err("Missing or invalid required field 'question_id' (integer 1..40)");
+            };
+            match repo::get_question_with_subs(qid).await {
+                Ok(Some(q)) => {
+                    let subs: Vec<Value> = q
+                        .subquestions
+                        .iter()
+                        .map(|s| {
+                            json!({
+                                "id": s.id,
+                                "title": s.title,
+                                "is_structure": s.is_structure,
+                                "familiarity": s.familiarity,
+                                "label": familiarity_label(s.familiarity),
+                            })
+                        })
+                        .collect();
+                    tool_ok(json!({
+                        "ok": true,
+                        "question_id": q.id,
+                        "title": q.title,
+                        "surf_pct": q.surf_pct,
+                        "deep_pct": q.deep_pct,
+                        "subquestions": subs,
+                    }))
+                }
+                Ok(None) => tool_err(format!("Question #{qid} not found")),
+                Err(err) => tool_err(format!("DB error: {err}")),
+            }
+        }
+        "subquestion_set_familiarity" => {
+            let Some(sub_id) = args
+                .get("subquestion_id")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            else {
+                return tool_err("Missing required field 'subquestion_id' (e.g. '7.2')");
+            };
+            let Some(level) = args
+                .get("level")
+                .and_then(|v| v.as_i64())
+                .filter(|&l| (0..=2).contains(&l))
+            else {
+                return tool_err("Missing or invalid required field 'level' (must be 0, 1, or 2)");
+            };
+            let reason = args
+                .get("reason")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+
+            match repo::update_subquestion_familiarity(sub_id, level).await {
+                Ok(Some(updated)) => {
+                    let q_progress = repo::get_question_with_subs(updated.question_id)
+                        .await
+                        .ok()
+                        .flatten()
+                        .map(|q| {
+                            json!({
+                                "question_id": q.id,
+                                "surf_pct": q.surf_pct,
+                                "deep_pct": q.deep_pct,
+                            })
+                        });
+                    tool_ok(json!({
+                        "ok": true,
+                        "subquestion_id": updated.id,
+                        "title": updated.title,
+                        "level": updated.familiarity,
+                        "label": familiarity_label(updated.familiarity),
+                        "reason": reason,
+                        "question_progress": q_progress,
+                    }))
+                }
+                Ok(None) => tool_err(format!("Subquestion '{sub_id}' not found")),
                 Err(err) => tool_err(format!("DB error: {err}")),
             }
         }

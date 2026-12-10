@@ -11,6 +11,7 @@ pub fn routes(route: &mut Router) {
     // Catalog, study workspace, familiarity tracking, and ticket images
     route.get("/questions", questions::index);
     route.get("/questions/{id}", questions::show);
+    route.get("/questions/{id}/progress-sync", questions::progress_sync);
     route.post("/subquestions/{id}/familiarity", questions::update_familiarity);
     route.get("/ticket-images/{filename}", questions::ticket_image);
 

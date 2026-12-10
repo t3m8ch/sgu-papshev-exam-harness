@@ -503,15 +503,15 @@ fn is_safe_readonly_command(cmd: &str) -> bool {
 fn is_tutor_memory_mcp_tool(tool_name: &str, tool_title: &str) -> bool {
     let matches_token = |s: &str| {
         let lower = s.to_lowercase();
-        lower.contains("tutor_memory")
-            || matches!(
-                lower.as_str(),
-                "memory_list" | "memory_add" | "memory_update" | "memory_delete"
-            )
-            || lower.ends_with("memory_list")
-            || lower.ends_with("memory_add")
-            || lower.ends_with("memory_update")
-            || lower.ends_with("memory_delete")
+        let known = [
+            "memory_list",
+            "memory_add",
+            "memory_update",
+            "memory_delete",
+            "subquestion_list",
+            "subquestion_set_familiarity",
+        ];
+        lower.contains("tutor_memory") || known.iter().any(|k| lower == *k || lower.ends_with(k))
     };
     matches_token(tool_name) || matches_token(tool_title)
 }

@@ -189,6 +189,16 @@
       }
     }
 
+    function syncQuestionProgress() {
+      const panel = document.getElementById("ai-panel");
+      if (!panel || typeof htmx === "undefined") return;
+      const qid = panel.getAttribute("data-question-id");
+      if (!qid) return;
+      htmx.ajax("GET", "/questions/" + encodeURIComponent(qid) + "/progress-sync", {
+        swap: "none",
+      });
+    }
+
     function syncComposerStopBar() {
       const bar = document.getElementById("ai-stop-bar");
       const btn = document.getElementById("ai-stop-bar-btn");
@@ -639,6 +649,7 @@
           finishStreamUi();
           es.close();
           if (stick) scrollChatToBottom(log);
+          syncQuestionProgress();
         });
 
         es.addEventListener("turn_error", (ev) => {
@@ -651,6 +662,7 @@
           finishStreamUi();
           es.close();
           if (stick) scrollChatToBottom(log);
+          syncQuestionProgress();
         });
 
         es.onerror = () => {

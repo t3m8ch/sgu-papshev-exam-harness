@@ -299,6 +299,60 @@ pub async fn update_familiarity(
     Ok(Html::raw(html))
 }
 
+pub async fn progress_sync(Params(id): Params<i64>) -> laravel::Result<Html> {
+    let all_questions = repo::list_questions_with_subs().await?;
+    let coverage = compute_coverage(&all_questions);
+    let question = all_questions
+        .iter()
+        .find(|q| q.id == id)
+        .cloned()
+        .or_abort(404)?;
+
+    let mut html = String::new();
+    for sub in &question.subquestions {
+        html.push_str(
+            &view(
+                "partials.subquestion_row",
+                data! {
+                    sub,
+                    context => "question",
+                    phase_mode => "auto",
+                    oob => true,
+                },
+            )
+            .render()?
+            .into_string(),
+        );
+    }
+
+    html.push_str(
+        &view(
+            "partials.coverage_bars",
+            data! {
+                coverage => &coverage,
+                oob => true,
+                compact => true,
+            },
+        )
+        .render()?
+        .into_string(),
+    );
+
+    html.push_str(
+        &view(
+            "partials.question_progress",
+            data! {
+                question => &question,
+                oob => true,
+            },
+        )
+        .render()?
+        .into_string(),
+    );
+
+    Ok(Html::raw(html))
+}
+
 pub async fn ticket_image(Params(filename): Params<String>) -> laravel::Result<laravel::http::File> {
     let invalid = filename.is_empty()
         || filename.contains('/')
