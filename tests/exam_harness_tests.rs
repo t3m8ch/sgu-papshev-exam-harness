@@ -15,7 +15,7 @@ use sgu_papshev_exam_harness::acp::prompts::{
     parse_user_message_blocks, render_user_message_html,
 };
 use sgu_papshev_exam_harness::acp::protocol::{
-    AcpStatus, StreamEvent, build_permission_response, parse_session_update,
+    AcpStatus, StreamEvent, build_permission_response, parse_config_catalog, parse_session_update,
 };
 use sgu_papshev_exam_harness::acp::turns::{TurnRegistry, TurnStatus, spawn_acp_turn};
 use sgu_papshev_exam_harness::db::{repo, seeder};
@@ -771,6 +771,152 @@ done
     assert!(saved[0].content.contains("Генерация остановлена"));
 }
 
+#[laravel::test(app = test_app)]
+async fn test_acp_model_and_effort_catalog_and_switching() {
+    // 1. Catalog parser matches real `agy acp` session/new payload and per-model effort clamping
+    let sample = serde_json::json!({
+        "sessionId": "probe-1",
+        "models": {
+            "currentModelId": "gemini-4-neon-high",
+            "availableModels": [
+                { "modelId": "gemini-4-neon-low", "name": "Gemini 4 Neon (Low)" },
+                { "modelId": "gemini-4-neon-medium", "name": "Gemini 4 Neon (Medium)" },
+                { "modelId": "gemini-4-neon-high", "name": "Gemini 4 Neon (High)" },
+                { "modelId": "gemini-4-neon-xhigh", "name": "Gemini 4 Neon (XHigh)" },
+                { "modelId": "claude-sonnet-5-5-low", "name": "Claude Sonnet 5.5 (Low)" },
+                { "modelId": "claude-sonnet-5-5-medium", "name": "Claude Sonnet 5.5 (Medium)" },
+                { "modelId": "claude-sonnet-5-5-high", "name": "Claude Sonnet 5.5 (High)" },
+                { "modelId": "gemini-pro-orchestrator-neon", "name": "Orchestrator (Neon)" }
+            ]
+        },
+        "configOptions": [
+            {
+                "id": "model",
+                "currentValue": "gemini-4-neon",
+                "options": [
+                    { "value": "gemini-4-neon", "name": "Gemini 4 Neon" },
+                    { "value": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5" },
+                    { "value": "gemini-pro-orchestrator-neon", "name": "Orchestrator (Neon)" }
+                ]
+            },
+            {
+                "id": "thought_level",
+                "currentValue": "high",
+                "options": [
+                    { "value": "low", "name": "Low" },
+                    { "value": "medium", "name": "Medium" },
+                    { "value": "high", "name": "High" },
+                    { "value": "xhigh", "name": "Extra" }
+                ]
+            }
+        ]
+    });
+
+    let cat = parse_config_catalog(&sample);
+    assert_eq!(cat.models.len(), 3);
+    assert_eq!(cat.efforts_for_model("gemini-4-neon").len(), 4);
+    assert_eq!(cat.efforts_for_model("claude-sonnet-5-5").len(), 3);
+    assert_eq!(cat.efforts_for_model("gemini-pro-orchestrator-neon").len(), 0);
+
+    // Switching from xhigh -> Claude clamps effort to high; Orchestrator clears effort
+    let (m_claude, e_claude) = cat.resolve_selection(Some("claude-sonnet-5-5"), Some("xhigh"));
+    assert_eq!(m_claude.as_deref(), Some("claude-sonnet-5-5"));
+    assert_eq!(e_claude.as_deref(), Some("high"));
+
+    let (m_orch, e_orch) =
+        cat.resolve_selection(Some("gemini-pro-orchestrator-neon"), Some("high"));
+    assert_eq!(m_orch.as_deref(), Some("gemini-pro-orchestrator-neon"));
+    assert_eq!(e_orch, None);
+
+    // 2. End-to-end mock ACP server verifies session/set_config_option is applied before session/prompt
+    let config_script = r#"
+got_model=""
+got_effort=""
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  case "$line" in
+    *'"initialize"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"agentInfo":{"name":"Mock ACP","version":"0.0.4"}}}\n' "$id"
+      ;;
+    *'"session/new"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"cfg-sess-1","configOptions":[{"id":"model","currentValue":"gemini-4-neon","options":[{"value":"gemini-4-neon","name":"Gemini 4 Neon"},{"value":"claude-sonnet-5-5","name":"Claude Sonnet 5.5"}]},{"id":"thought_level","currentValue":"high","options":[{"value":"low","name":"Low"},{"value":"medium","name":"Medium"},{"value":"high","name":"High"}]}]}}\n' "$id"
+      ;;
+    *'"session/close"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id"
+      ;;
+    *'"session/set_config_option"'*)
+      case "$line" in
+        *'"configId":"model"'*'"value":"claude-sonnet-5-5"'*) got_model="ok" ;;
+        *'"configId":"thought_level"'*'"value":"medium"'*) got_effort="ok" ;;
+      esac
+      printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id"
+      ;;
+    *'"session/prompt"'*)
+      if [ "$got_model" = "ok" ] && [ "$got_effort" = "ok" ]; then
+        printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"cfg-sess-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Модель и effort применены"}}}}\n'
+        printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"end_turn"}}\n' "$id"
+      else
+        printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32000,"message":"Missing config options"}}\n' "$id"
+      fi
+      ;;
+  esac
+done
+"#;
+
+    let mgr = Arc::new(AcpManager::new(AcpConfig {
+        command: "sh".to_string(),
+        args: vec!["-c".to_string(), config_script.to_string()],
+        cwd: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+    }));
+    let turns = Arc::new(TurnRegistry::default());
+
+    let discovered = mgr.discover_catalog().await.unwrap();
+    assert_eq!(discovered.models.len(), 2);
+
+    repo::set_acp_model_preferences(Some("claude-sonnet-5-5"), Some("medium"))
+        .await
+        .unwrap();
+    assert_eq!(
+        repo::get_acp_model_preferences().await.unwrap(),
+        (Some("claude-sonnet-5-5".to_string()), Some("medium".to_string()))
+    );
+
+    let local_sess = repo::create_acp_session(
+        "local-cfg-1",
+        6,
+        None,
+        TutorMode::Ask.as_str(),
+        None,
+    )
+    .await
+    .unwrap();
+
+    spawn_acp_turn(
+        Arc::clone(&mgr),
+        Arc::clone(&turns),
+        "turn-cfg-1".to_string(),
+        local_sess.id.clone(),
+        None,
+        "Тест выбора модели".to_string(),
+        None,
+        6,
+        false,
+    );
+
+    let mut done = false;
+    for _ in 0..40 {
+        if let Some((snap, _)) = turns.snapshot("turn-cfg-1")
+            && snap.status == TurnStatus::Done
+        {
+            assert_eq!(snap.raw_text, "Модель и effort применены");
+            done = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(done, "turn-cfg-1 did not apply model and effort before prompt");
+}
+
 #[test]
 fn test_ask_prompt_and_quote_roundtrip() {
     let encoded = encode_user_message_with_quote(Some("Цитата из билета"), "Что это значит?");
@@ -884,6 +1030,8 @@ async fn test_http_routes_and_htmx_familiarity_update(app: Application) {
         .assert_see_html(r#"id="notes-selection-fab""#)
         .assert_see_html(r#"id="notes-ask-popover""#)
         .assert_see_html(r#"id="ai-expand-btn""#)
+        .assert_see_html(r#"id="ai-model-config""#)
+        .assert_see_html(r#"hx-get="/acp/config""#)
         .assert_see_html(r#"id="subq-1-1""#)
         .assert_see_html(r##"hx-target="#subq-1-1""##)
         .assert_dont_see_html(r##"hx-target="#subq-1.1""##)

@@ -12,7 +12,7 @@ use crate::acp::prompts::{
     build_initial_prompt, build_recovery_prompt, decode_user_message_meta,
     encode_user_message_with_quote, encode_user_message_with_quote_ref,
 };
-use crate::acp::protocol::AcpStatus;
+use crate::acp::protocol::{AcpConfigCatalog, AcpSelectOption, AcpStatus};
 use crate::acp::turns::{TurnRegistry, spawn_acp_turn, sse_for_turn};
 use crate::db::models::AcpSessionRow;
 use crate::db::repo;
@@ -42,6 +42,139 @@ pub struct SendMessageInput {
 #[laravel::input]
 pub struct EditMessageInput {
     pub message: Option<String>,
+}
+
+#[laravel::input]
+pub struct UpdateAcpConfigInput {
+    pub model: Option<String>,
+    pub effort: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct AcpConfigView {
+    pub loaded: bool,
+    pub available: bool,
+    pub models: Vec<AcpSelectOption>,
+    pub selected_model: String,
+    pub efforts: Vec<AcpSelectOption>,
+    pub selected_effort: String,
+    pub error: Option<String>,
+}
+
+fn config_view_from_catalog(
+    catalog: &AcpConfigCatalog,
+    saved_model: Option<&str>,
+    saved_effort: Option<&str>,
+) -> AcpConfigView {
+    let (model, effort) = catalog.resolve_selection(saved_model, saved_effort);
+    let efforts = model
+        .as_deref()
+        .map(|m| catalog.efforts_for_model(m).to_vec())
+        .unwrap_or_else(|| catalog.fallback_efforts.clone());
+    AcpConfigView {
+        loaded: true,
+        available: !catalog.models.is_empty(),
+        models: catalog.models.clone(),
+        selected_model: model.unwrap_or_default(),
+        efforts,
+        selected_effort: effort.unwrap_or_default(),
+        error: None,
+    }
+}
+
+pub async fn build_cached_acp_config_view(acp: &AcpManager) -> AcpConfigView {
+    let Some(catalog) = acp.cached_catalog() else {
+        return AcpConfigView {
+            loaded: false,
+            available: false,
+            models: Vec::new(),
+            selected_model: String::new(),
+            efforts: Vec::new(),
+            selected_effort: String::new(),
+            error: None,
+        };
+    };
+    let (saved_model, saved_effort) = repo::get_acp_model_preferences()
+        .await
+        .unwrap_or((None, None));
+    config_view_from_catalog(&catalog, saved_model.as_deref(), saved_effort.as_deref())
+}
+
+pub async fn get_config(acp: Inject<AcpManager>) -> laravel::Result<View> {
+    let acp_config = match acp.discover_catalog().await {
+        Ok(catalog) => {
+            let (saved_model, saved_effort) = repo::get_acp_model_preferences()
+                .await
+                .unwrap_or((None, None));
+            config_view_from_catalog(&catalog, saved_model.as_deref(), saved_effort.as_deref())
+        }
+        Err(err) => AcpConfigView {
+            loaded: true,
+            available: false,
+            models: Vec::new(),
+            selected_model: String::new(),
+            efforts: Vec::new(),
+            selected_effort: String::new(),
+            error: Some(err),
+        },
+    };
+
+    Ok(view(
+        "partials.acp_config",
+        data! {
+            acp_config,
+        },
+    ))
+}
+
+pub async fn update_config(acp: Inject<AcpManager>, request: Request) -> laravel::Result<View> {
+    let input: UpdateAcpConfigInput = request.parse()?;
+    let req_model = input
+        .model
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let req_effort = input
+        .effort
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let acp_config = match acp.discover_catalog().await {
+        Ok(catalog) => {
+            let (resolved_model, resolved_effort) =
+                catalog.resolve_selection(req_model, req_effort);
+            repo::set_acp_model_preferences(
+                resolved_model.as_deref(),
+                resolved_effort.as_deref(),
+            )
+            .await?;
+            config_view_from_catalog(
+                &catalog,
+                resolved_model.as_deref(),
+                resolved_effort.as_deref(),
+            )
+        }
+        Err(_) => {
+            repo::set_acp_model_preferences(req_model, req_effort).await?;
+            AcpConfigView {
+                loaded: true,
+                available: false,
+                models: Vec::new(),
+                selected_model: req_model.unwrap_or("").to_string(),
+                efforts: Vec::new(),
+                selected_effort: req_effort.unwrap_or("").to_string(),
+                error: Some("Не удалось обновить список моделей ACP".to_string()),
+            }
+        }
+    };
+
+    Ok(view(
+        "partials.acp_config",
+        data! {
+            acp_config,
+        },
+    ))
 }
 
 pub async fn status(acp: Inject<AcpManager>) -> laravel::Result<View> {
@@ -106,6 +239,7 @@ pub async fn start_session(
 
     repo::append_acp_message(&session.id, "user", &user_label).await?;
 
+    let acp_config = build_cached_acp_config_view(&acp).await;
     let turn_id = Uuid::new_v4().to_string();
     spawn_acp_turn(
         Arc::from(acp),
@@ -131,6 +265,7 @@ pub async fn start_session(
             ai_messages,
             active_turn_id => Some(turn_id),
             selected_sub => sub_id_clean.unwrap_or(""),
+            acp_config,
         },
     ))
 }
@@ -231,6 +366,7 @@ pub async fn ask_question(
             (created, full_prompt, None, true)
         };
 
+    let acp_config = build_cached_acp_config_view(&acp).await;
     let turn_id = Uuid::new_v4().to_string();
     spawn_acp_turn(
         Arc::from(acp),
@@ -256,12 +392,14 @@ pub async fn ask_question(
             ai_messages,
             active_turn_id => Some(turn_id),
             selected_sub => "",
+            acp_config,
         },
     ))
 }
 
 pub async fn load_session(
     Params((question_id, session_id)): Params<(i64, String)>,
+    acp: Inject<AcpManager>,
 ) -> laravel::Result<View> {
     let question = repo::get_question_with_subs(question_id)
         .await?
@@ -269,6 +407,7 @@ pub async fn load_session(
     let sessions = repo::list_acp_session_summaries_for_question(question_id).await?;
     let active_session = repo::get_acp_session(&session_id).await?.or_abort(404)?;
     let ai_messages = render_ai_messages(repo::list_acp_messages(&active_session.id).await?);
+    let acp_config = build_cached_acp_config_view(&acp).await;
 
     Ok(view(
         "partials.ai_panel",
@@ -279,12 +418,14 @@ pub async fn load_session(
             ai_messages,
             active_turn_id => Option::<String>::None,
             selected_sub => "",
+            acp_config,
         },
     ))
 }
 
 pub async fn clear_session(
     Params((question_id, _session_id)): Params<(i64, String)>,
+    acp: Inject<AcpManager>,
 ) -> laravel::Result<View> {
     let question = repo::get_question_with_subs(question_id)
         .await?
@@ -292,6 +433,7 @@ pub async fn clear_session(
 
     // Preserve the previous chat in SQLite so the user can return to it from the chat history list
     let sessions = repo::list_acp_session_summaries_for_question(question_id).await?;
+    let acp_config = build_cached_acp_config_view(&acp).await;
 
     Ok(view(
         "partials.ai_panel",
@@ -302,12 +444,14 @@ pub async fn clear_session(
             ai_messages => Vec::<RenderedAiMessage>::new(),
             active_turn_id => Option::<String>::None,
             selected_sub => "",
+            acp_config,
         },
     ))
 }
 
 pub async fn delete_session(
     Params((question_id, session_id)): Params<(i64, String)>,
+    acp: Inject<AcpManager>,
 ) -> laravel::Result<View> {
     let question = repo::get_question_with_subs(question_id)
         .await?
@@ -315,6 +459,7 @@ pub async fn delete_session(
 
     repo::delete_acp_session(question_id, &session_id).await?;
     let sessions = repo::list_acp_session_summaries_for_question(question_id).await?;
+    let acp_config = build_cached_acp_config_view(&acp).await;
 
     Ok(view(
         "partials.ai_panel",
@@ -325,6 +470,7 @@ pub async fn delete_session(
             ai_messages => Vec::<RenderedAiMessage>::new(),
             active_turn_id => Option::<String>::None,
             selected_sub => "",
+            acp_config,
         },
     ))
 }
@@ -489,6 +635,7 @@ pub async fn edit_message(
         orig_quote,
     );
 
+    let acp_config = build_cached_acp_config_view(&acp).await;
     let turn_id = Uuid::new_v4().to_string();
     spawn_acp_turn(
         Arc::from(acp),
@@ -515,6 +662,7 @@ pub async fn edit_message(
             ai_messages,
             active_turn_id => Some(turn_id),
             selected_sub => session.subquestion_id.as_deref().unwrap_or(""),
+            acp_config,
         },
     ))
 }

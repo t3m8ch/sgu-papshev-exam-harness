@@ -6,12 +6,14 @@ use laravel::prelude::*;
 use laravel::routing::Params;
 use laravel::view::{Html, View};
 
+use crate::acp::client::AcpManager;
 use crate::acp::turns::markdown_to_html;
 use crate::db::models::{AcpMessageRow, QuestionWithSubs};
 use crate::db::repo;
 use crate::domain::coverage::compute_coverage;
 use crate::domain::scheduler::{PhaseMode, build_schedule};
 use crate::domain::typst_render::render_question_notes;
+use crate::http::handlers::ai::build_cached_acp_config_view;
 
 #[laravel::query]
 #[derive(serde::Serialize)]
@@ -176,6 +178,7 @@ pub async fn index(Query(filter): Query<CatalogQuery>, request: Request) -> lara
 pub async fn show(
     Params(id): Params<i64>,
     Query(query): Query<ShowQuestionQuery>,
+    acp: Inject<AcpManager>,
 ) -> laravel::Result<View> {
     let question = repo::get_question_with_subs(id).await?.or_abort(404)?;
     let all_questions = repo::list_questions_with_subs().await?;
@@ -194,6 +197,7 @@ pub async fn show(
         Some(ref sess) => render_ai_messages(repo::list_acp_messages(&sess.id).await?),
         None => Vec::new(),
     };
+    let acp_config = build_cached_acp_config_view(&acp).await;
 
     let selected_sub = query.sub.unwrap_or_default();
 
@@ -208,6 +212,7 @@ pub async fn show(
             ai_messages,
             active_turn_id => Option::<String>::None,
             selected_sub,
+            acp_config,
             context => "question",
             oob => false,
             compact => true,

@@ -20,6 +20,8 @@ pub fn routes(route: &mut Router) {
 
     // ACP Antigravity integration & SSE streaming
     route.get("/acp/status", ai::status);
+    route.get("/acp/config", ai::get_config);
+    route.post("/acp/config", ai::update_config);
     route.post("/questions/{id}/ai/start", ai::start_session);
     route.post("/questions/{id}/ai/ask", ai::ask_question);
     route.get("/questions/{id}/ai/session/{session_id}", ai::load_session);

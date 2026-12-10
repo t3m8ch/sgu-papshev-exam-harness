@@ -56,6 +56,17 @@ pub async fn ensure_schema_and_seed(data_dir: &Path) -> laravel::Result<()> {
         create_schema_fallback(&conn).await?;
     }
 
+    if !conn.schema().has_table("app_settings").await? {
+        conn.schema()
+            .create("app_settings", |table| {
+                table.string("key");
+                table.primary(["key"]);
+                table.text("value");
+                table.string("updated_at");
+            })
+            .await?;
+    }
+
     let count: i64 = db::query!("SELECT COUNT(*) AS cnt FROM questions")
         .scalar()
         .await?

@@ -330,6 +330,18 @@ pub fn spawn_acp_turn(
 
         loop {
             turns.set_acp_session_id(&turn_id, &acp_sid);
+            if let Ok((saved_model, saved_effort)) = repo::get_acp_model_preferences().await
+                && (saved_model.is_some() || saved_effort.is_some())
+            {
+                let (eff_model, eff_effort) = match acp.cached_catalog() {
+                    Some(cat) => {
+                        cat.resolve_selection(saved_model.as_deref(), saved_effort.as_deref())
+                    }
+                    None => (saved_model, saved_effort),
+                };
+                acp.apply_session_config(&acp_sid, eff_model.as_deref(), eff_effort.as_deref())
+                    .await;
+            }
             let mut rx: mpsc::UnboundedReceiver<StreamEvent> =
                 match acp.send_prompt(&acp_sid, active_prompt.clone()).await {
                     Ok(rx) => rx,

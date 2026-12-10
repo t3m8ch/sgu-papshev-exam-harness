@@ -11,9 +11,10 @@ use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, mpsc, oneshot};
 
 use crate::acp::protocol::{
-    AcpStatus, StreamEvent, build_initialize_request, build_permission_response,
-    build_session_cancel_notification, build_session_load_request, build_session_new_request,
-    build_session_prompt_request, parse_session_update,
+    AcpConfigCatalog, AcpStatus, StreamEvent, build_initialize_request, build_permission_response,
+    build_session_cancel_notification, build_session_close_request, build_session_load_request,
+    build_session_new_request, build_session_prompt_request,
+    build_session_set_config_option_request, parse_config_catalog, parse_session_update,
 };
 
 #[derive(Debug, Clone)]
@@ -43,6 +44,7 @@ struct AcpProcess {
     pending: Arc<StdMutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>,
     subscribers: Arc<StdMutex<HashMap<String, mpsc::UnboundedSender<StreamEvent>>>>,
     loaded_sessions: StdMutex<HashSet<String>>,
+    applied_configs: StdMutex<HashMap<String, (Option<String>, Option<String>)>>,
     next_id: AtomicU64,
     server_name: String,
     server_version: String,
@@ -88,6 +90,8 @@ pub struct AcpManager {
     config: AcpConfig,
     conn_lock: Mutex<()>,
     conn: StdMutex<Option<Arc<AcpProcess>>>,
+    catalog: StdMutex<Option<AcpConfigCatalog>>,
+    catalog_lock: Mutex<()>,
 }
 
 impl std::fmt::Debug for AcpManager {
@@ -110,7 +114,59 @@ impl AcpManager {
             config,
             conn_lock: Mutex::new(()),
             conn: StdMutex::new(None),
+            catalog: StdMutex::new(None),
+            catalog_lock: Mutex::new(()),
         }
+    }
+
+    pub fn cached_catalog(&self) -> Option<AcpConfigCatalog> {
+        self.catalog.lock().expect("catalog lock").clone()
+    }
+
+    fn update_cached_catalog(&self, res: &Value) {
+        let parsed = parse_config_catalog(res);
+        if !parsed.models.is_empty() {
+            *self.catalog.lock().expect("catalog lock") = Some(parsed);
+        }
+    }
+
+    pub async fn discover_catalog(&self) -> Result<AcpConfigCatalog, String> {
+        if let Some(cached) = self.cached_catalog() {
+            return Ok(cached);
+        }
+        let _guard = self.catalog_lock.lock().await;
+        if let Some(cached) = self.cached_catalog() {
+            return Ok(cached);
+        }
+
+        let proc = self.ensure_connected().await?;
+        let cwd = self.config.cwd.to_string_lossy().to_string();
+        let res = proc
+            .request(
+                |id| build_session_new_request(id, &cwd),
+                Duration::from_secs(20),
+            )
+            .await?;
+
+        self.update_cached_catalog(&res);
+
+        // Clean up the probe session so we don't leave empty sessions behind
+        if let Some(probe_sid) = res
+            .get("sessionId")
+            .or_else(|| res.get("session_id"))
+            .and_then(|v| v.as_str())
+        {
+            let sid = probe_sid.to_string();
+            let _ = proc
+                .request(
+                    |id| build_session_close_request(id, &sid),
+                    Duration::from_secs(5),
+                )
+                .await;
+        }
+
+        self.cached_catalog()
+            .ok_or_else(|| "ACP server did not return model configOptions".to_string())
     }
 
     async fn ensure_connected(&self) -> Result<Arc<AcpProcess>, String> {
@@ -261,6 +317,7 @@ impl AcpManager {
             pending,
             subscribers,
             loaded_sessions: StdMutex::new(HashSet::new()),
+            applied_configs: StdMutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
             server_name: String::new(),
             server_version: String::new(),
@@ -311,6 +368,8 @@ impl AcpManager {
             )
             .await?;
 
+        self.update_cached_catalog(&res);
+
         let sid = res
             .get("sessionId")
             .or_else(|| res.get("session_id"))
@@ -323,6 +382,72 @@ impl AcpManager {
             .expect("loaded_sessions lock")
             .insert(sid.clone());
         Ok(sid)
+    }
+
+    pub async fn apply_session_config(
+        &self,
+        acp_session_id: &str,
+        model: Option<&str>,
+        effort: Option<&str>,
+    ) {
+        let desired = (
+            model.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string),
+            effort.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string),
+        );
+        if desired.0.is_none() && desired.1.is_none() {
+            return;
+        }
+
+        let Ok(proc) = self.ensure_connected().await else {
+            return;
+        };
+
+        {
+            let applied = proc.applied_configs.lock().expect("applied_configs lock");
+            if applied.get(acp_session_id) == Some(&desired) {
+                return;
+            }
+        }
+
+        let sid = acp_session_id.to_string();
+        if let Some(ref m) = desired.0 {
+            let m_clone = m.clone();
+            let sid_clone = sid.clone();
+            if let Err(err) = proc
+                .request(
+                    |id| build_session_set_config_option_request(id, &sid_clone, "model", &m_clone),
+                    Duration::from_secs(10),
+                )
+                .await
+            {
+                tracing::warn!(target: "acp::client", "Failed to set model `{m}`: {err}");
+            }
+        }
+        if let Some(ref e) = desired.1 {
+            let e_clone = e.clone();
+            let sid_clone = sid.clone();
+            if let Err(err) = proc
+                .request(
+                    |id| {
+                        build_session_set_config_option_request(
+                            id,
+                            &sid_clone,
+                            "thought_level",
+                            &e_clone,
+                        )
+                    },
+                    Duration::from_secs(10),
+                )
+                .await
+            {
+                tracing::warn!(target: "acp::client", "Failed to set thought_level `{e}`: {err}");
+            }
+        }
+
+        proc.applied_configs
+            .lock()
+            .expect("applied_configs lock")
+            .insert(sid, desired);
     }
 
     pub async fn is_session_loaded(&self, acp_session_id: &str) -> bool {
@@ -343,6 +468,10 @@ impl AcpManager {
             proc.loaded_sessions
                 .lock()
                 .expect("loaded_sessions lock")
+                .remove(acp_session_id);
+            proc.applied_configs
+                .lock()
+                .expect("applied_configs lock")
                 .remove(acp_session_id);
         }
     }

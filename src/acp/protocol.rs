@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -11,6 +13,66 @@ pub enum AcpStatus {
     Unavailable {
         reason: String,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AcpSelectOption {
+    pub value: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AcpConfigCatalog {
+    pub models: Vec<AcpSelectOption>,
+    pub default_model: Option<String>,
+    pub default_effort: Option<String>,
+    pub efforts_by_model: HashMap<String, Vec<AcpSelectOption>>,
+    pub fallback_efforts: Vec<AcpSelectOption>,
+}
+
+impl AcpConfigCatalog {
+    pub fn efforts_for_model(&self, model: &str) -> &[AcpSelectOption] {
+        if let Some(opts) = self.efforts_by_model.get(model) {
+            opts.as_slice()
+        } else {
+            self.fallback_efforts.as_slice()
+        }
+    }
+
+    pub fn resolve_selection(
+        &self,
+        saved_model: Option<&str>,
+        saved_effort: Option<&str>,
+    ) -> (Option<String>, Option<String>) {
+        let model = saved_model
+            .filter(|m| self.models.iter().any(|opt| opt.value == *m))
+            .map(str::to_string)
+            .or_else(|| self.default_model.clone())
+            .or_else(|| self.models.first().map(|m| m.value.clone()));
+
+        let effort = match model.as_deref() {
+            Some(m) => {
+                let valid = self.efforts_for_model(m);
+                if valid.is_empty() {
+                    None
+                } else if let Some(e) = saved_effort.filter(|e| valid.iter().any(|o| o.value == *e))
+                {
+                    Some(e.to_string())
+                } else if let Some(d) = self
+                    .default_effort
+                    .as_deref()
+                    .filter(|e| valid.iter().any(|o| o.value == *e))
+                {
+                    Some(d.to_string())
+                } else {
+                    valid.last().map(|o| o.value.clone())
+                }
+            }
+            None => saved_effort.map(str::to_string).or_else(|| self.default_effort.clone()),
+        };
+
+        (model, effort)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,6 +150,132 @@ pub fn build_session_cancel_notification(session_id: &str) -> Value {
             "sessionId": session_id
         }
     })
+}
+
+pub fn build_session_close_request(id: u64, session_id: &str) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": "session/close",
+        "params": {
+            "sessionId": session_id
+        }
+    })
+}
+
+pub fn build_session_set_config_option_request(
+    id: u64,
+    session_id: &str,
+    config_id: &str,
+    value: &str,
+) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": "session/set_config_option",
+        "params": {
+            "sessionId": session_id,
+            "configId": config_id,
+            "value": value
+        }
+    })
+}
+
+fn parse_select_options(arr: &[Value]) -> Vec<AcpSelectOption> {
+    arr.iter()
+        .filter_map(|item| {
+            let value = item.get("value")?.as_str()?.to_string();
+            let name = item
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or(&value)
+                .to_string();
+            Some(AcpSelectOption { value, name })
+        })
+        .collect()
+}
+
+fn effort_display_name(level: &str) -> &'static str {
+    match level {
+        "low" => "Low",
+        "medium" => "Medium",
+        "high" => "High",
+        "xhigh" => "Extra",
+        _ => "Default",
+    }
+}
+
+/// Parses `configOptions` and `models.availableModels` from an ACP `session/new` response.
+pub fn parse_config_catalog(session_new_result: &Value) -> AcpConfigCatalog {
+    let mut catalog = AcpConfigCatalog::default();
+
+    if let Some(config_opts) = session_new_result
+        .get("configOptions")
+        .or_else(|| session_new_result.get("config_options"))
+        .and_then(|v| v.as_array())
+    {
+        for opt in config_opts {
+            let id = opt.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let current = opt
+                .get("currentValue")
+                .or_else(|| opt.get("current_value"))
+                .and_then(|v| v.as_str())
+                .map(str::to_string);
+            let options = opt
+                .get("options")
+                .and_then(|v| v.as_array())
+                .map(|a| parse_select_options(a))
+                .unwrap_or_default();
+
+            match id {
+                "model" => {
+                    catalog.models = options;
+                    catalog.default_model = current;
+                }
+                "thought_level" | "effort" | "reasoning_effort" => {
+                    catalog.fallback_efforts = options;
+                    catalog.default_effort = current;
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // Derive exact supported effort levels per model from `models.availableModels` when present
+    if let Some(avail) = session_new_result
+        .pointer("/models/availableModels")
+        .and_then(|v| v.as_array())
+    {
+        let avail_ids: Vec<&str> = avail
+            .iter()
+            .filter_map(|m| m.get("modelId").and_then(|v| v.as_str()))
+            .collect();
+
+        if !avail_ids.is_empty() && !catalog.models.is_empty() {
+            let ordered_levels = ["low", "medium", "high", "xhigh"];
+            for model in &catalog.models {
+                let mut supported = Vec::new();
+                for level in ordered_levels {
+                    let candidate = format!("{}-{level}", model.value);
+                    if avail_ids.iter().any(|&id| id == candidate) {
+                        let name = catalog
+                            .fallback_efforts
+                            .iter()
+                            .find(|o| o.value == level)
+                            .map(|o| o.name.clone())
+                            .unwrap_or_else(|| effort_display_name(level).to_string());
+                        supported.push(AcpSelectOption {
+                            value: level.to_string(),
+                            name,
+                        });
+                    }
+                }
+                catalog.efforts_by_model.insert(model.value.clone(), supported);
+            }
+        }
+    }
+
+    catalog
 }
 
 fn extract_text_content(update: &Value) -> String {

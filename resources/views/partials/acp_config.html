@@ -1,0 +1,72 @@
+{% if not acp_config.loaded %}
+  <div
+    id="ai-model-config"
+    hx-get="/acp/config"
+    hx-trigger="load"
+    hx-swap="outerHTML"
+    class="flex items-center gap-1.5 text-xs opacity-60 px-0.5"
+  >
+    <span class="loading loading-dots loading-xs"></span>
+    <span>Загрузка моделей ACP…</span>
+  </div>
+{% elif not acp_config.available %}
+  <div id="ai-model-config" class="flex items-center justify-between gap-2 text-xs opacity-65 px-0.5">
+    <span>Модели ACP по умолчанию</span>
+    <button
+      type="button"
+      hx-get="/acp/config"
+      hx-target="#ai-model-config"
+      hx-swap="outerHTML"
+      class="btn btn-ghost btn-xs h-5 min-h-0 px-1.5 text-[11px]"
+    >
+      Обновить
+    </button>
+  </div>
+{% else %}
+  <form
+    id="ai-model-config"
+    hx-post="/acp/config"
+    hx-trigger="change"
+    hx-target="#ai-model-config"
+    hx-swap="outerHTML"
+    class="grid grid-cols-[minmax(0,1fr)_auto] gap-1.5 items-center"
+  >
+    <select
+      name="model"
+      aria-label="Модель ИИ"
+      title="Модель ИИ"
+      class="select select-xs select-bordered w-full bg-base-200/50 text-xs font-medium min-w-0"
+    >
+      {% for m in acp_config.models %}
+        <option value="{{ m.value }}" {% if acp_config.selected_model == m.value %}selected{% endif %}>
+          {{ m.name }}
+        </option>
+      {% endfor %}
+    </select>
+
+    {% if acp_config.efforts | length > 0 %}
+      <select
+        name="effort"
+        aria-label="Уровень размышлений (Effort)"
+        title="Уровень размышлений (Effort)"
+        class="select select-xs select-bordered w-24 bg-base-200/50 text-xs font-medium"
+      >
+        {% for e in acp_config.efforts %}
+          <option value="{{ e.value }}" {% if acp_config.selected_effort == e.value %}selected{% endif %}>
+            {{ e.name }}
+          </option>
+        {% endfor %}
+      </select>
+    {% else %}
+      <select
+        name="effort"
+        disabled
+        aria-label="Уровень размышлений не применяется"
+        title="Для этой модели effort не настраивается"
+        class="select select-xs select-bordered w-24 bg-base-200/30 text-xs opacity-50"
+      >
+        <option value="">—</option>
+      </select>
+    {% endif %}
+  </form>
+{% endif %}

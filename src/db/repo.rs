@@ -438,3 +438,48 @@ pub async fn edit_acp_user_message_and_truncate(
     })
     .await
 }
+
+pub async fn get_app_setting(key: &str) -> laravel::Result<Option<String>> {
+    let val: Option<String> = db::query!(
+        "SELECT value FROM app_settings WHERE key = {key}"
+    )
+    .scalar()
+    .await?;
+    Ok(val.filter(|s| !s.trim().is_empty()))
+}
+
+pub async fn set_app_setting(key: &str, value: Option<&str>) -> laravel::Result<()> {
+    match value.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(v) => {
+            let now_str = Utc::now().to_rfc3339();
+            db::query!(
+                "INSERT INTO app_settings (key, value, updated_at)
+                 VALUES ({key}, {v}, {now_str})
+                 ON CONFLICT(key) DO UPDATE SET value = {v}, updated_at = {now_str}"
+            )
+            .insert()
+            .await?;
+        }
+        None => {
+            db::query!("DELETE FROM app_settings WHERE key = {key}")
+                .delete()
+                .await?;
+        }
+    }
+    Ok(())
+}
+
+pub async fn get_acp_model_preferences() -> laravel::Result<(Option<String>, Option<String>)> {
+    let model = get_app_setting("acp_model").await?;
+    let effort = get_app_setting("acp_effort").await?;
+    Ok((model, effort))
+}
+
+pub async fn set_acp_model_preferences(
+    model: Option<&str>,
+    effort: Option<&str>,
+) -> laravel::Result<()> {
+    set_app_setting("acp_model", model).await?;
+    set_app_setting("acp_effort", effort).await?;
+    Ok(())
+}
