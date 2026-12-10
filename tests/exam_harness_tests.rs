@@ -412,6 +412,7 @@ async fn test_http_routes_and_htmx_familiarity_update(app: Application) {
         .assert_see_html(r#"id="ticket-notes-body""#)
         .assert_see_html(r#"id="notes-selection-fab""#)
         .assert_see_html(r#"id="notes-ask-popover""#)
+        .assert_see_html(r#"id="ai-expand-btn""#)
         .assert_see("Спросить агента");
 
     // Ask-by-quote endpoint creates an `ask` session, renders quote + question, and attaches SSE stream

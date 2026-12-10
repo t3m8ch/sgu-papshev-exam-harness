@@ -68,12 +68,18 @@
       </section>
     </div>
 
-    <!-- Узкая компактная боковая панель AI-тренажёра -->
-    <aside class="lg:sticky lg:top-20">
+    <!-- Узкая компактная боковая панель AI-тренажёра (с возможностью развернуть) -->
+    <aside id="ai-aside" class="lg:sticky lg:top-20">
       {% include "partials.ai_panel" %}
     </aside>
   </div>
 </div>
+
+<div
+  id="ai-expand-backdrop"
+  class="hidden fixed inset-0 z-40 bg-black/45 backdrop-blur-[2px]"
+  onclick="setAiExpanded(false)"
+></div>
 
 <!-- Плавающая кнопка при выделении текста в конспекте -->
 <button

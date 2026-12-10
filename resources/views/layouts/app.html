@@ -138,6 +138,18 @@
   </dialog>
 
   <script>
+    function setAiExpanded(expanded) {
+      document.body.classList.toggle("ai-expanded", !!expanded);
+      if (expanded) {
+        const log = document.getElementById("ai-chat-log");
+        if (log) log.scrollTop = log.scrollHeight;
+      }
+    }
+
+    function toggleAiExpand() {
+      setAiExpanded(!document.body.classList.contains("ai-expanded"));
+    }
+
     function toggleTheme() {
       const html = document.documentElement;
       const next = html.getAttribute("data-theme") === "workbench-dark" ? "workbench" : "workbench-dark";
@@ -384,6 +396,9 @@
         if (ev.key === "Escape") {
           hidePopover();
           hideFab();
+          if (document.body.classList.contains("ai-expanded")) {
+            setAiExpanded(false);
+          }
         }
       });
 

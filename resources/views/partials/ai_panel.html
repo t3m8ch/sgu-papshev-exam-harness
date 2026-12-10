@@ -9,18 +9,29 @@
       <h3 class="font-display text-lg font-bold leading-snug">AI-тренажёр</h3>
       <p class="text-xs opacity-65 mt-0.5">Antigravity ACP · по конспекту билета</p>
     </div>
-    {% if active_session %}
+    <div class="flex items-center gap-1 shrink-0">
       <button
+        id="ai-expand-btn"
         type="button"
-        hx-post="/questions/{{ question.id }}/ai/session/{{ active_session.id }}/clear"
-        hx-target="#ai-panel"
-        hx-swap="outerHTML"
-        class="btn btn-xs btn-ghost opacity-65 hover:opacity-100 hover:text-error shrink-0"
-        title="Очистить текущий диалог"
+        onclick="toggleAiExpand()"
+        class="btn btn-xs btn-ghost border border-base-300/80 opacity-80 hover:opacity-100"
+        title="Развернуть или свернуть окно чата (Esc)"
       >
-        Очистить
+        <span data-ai-expand-label></span>
       </button>
-    {% endif %}
+      {% if active_session %}
+        <button
+          type="button"
+          hx-post="/questions/{{ question.id }}/ai/session/{{ active_session.id }}/clear"
+          hx-target="#ai-panel"
+          hx-swap="outerHTML"
+          class="btn btn-xs btn-ghost opacity-65 hover:opacity-100 hover:text-error"
+          title="Очистить текущий диалог"
+        >
+          Очистить
+        </button>
+      {% endif %}
+    </div>
   </div>
 
   <!-- Выбор подвопроса и режимы тренировки -->
@@ -39,7 +50,7 @@
       {% endfor %}
     </select>
 
-    <div class="flex flex-col gap-1.5">
+    <div id="ai-mode-buttons" class="flex flex-col gap-1.5">
       <button type="submit" name="mode" value="explain_surface" class="btn btn-sm btn-warning btn-soft justify-start font-medium">
         Краткое объяснение (Ф1)
       </button>
@@ -124,6 +135,7 @@
   <!-- Поле для свободного вопроса по билету или продолжения диалога -->
   {% if active_session %}
     <form
+      id="ai-reply-form"
       hx-post="/ai/sessions/{{ active_session.id }}/messages"
       hx-target="#ai-chat-log"
       hx-swap="beforeend"
@@ -141,6 +153,7 @@
     </form>
   {% else %}
     <form
+      id="ai-reply-form"
       hx-post="/questions/{{ question.id }}/ai/ask"
       hx-target="#ai-panel"
       hx-swap="outerHTML"
