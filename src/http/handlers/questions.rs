@@ -177,7 +177,7 @@ pub async fn show(
     let coverage = compute_coverage(&all_questions);
 
     let base_path = laravel::config().app.base_path.clone();
-    let notes_html = render_question_notes(&question.source_files, &base_path);
+    let notes_html = render_question_notes(&question.title, &question.source_files, &base_path);
 
     let sessions = repo::list_acp_sessions_for_question(id).await?;
     let active_session = match query.session.as_deref() {

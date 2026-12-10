@@ -83,7 +83,7 @@ pub async fn start_session(
 
     let all_questions = repo::list_questions_with_subs().await?;
     let base_path = laravel::config().app.base_path.clone();
-    let notes_text = extract_question_notes_text(&question.source_files, &base_path);
+    let notes_text = extract_question_notes_text(&question.title, &question.source_files, &base_path);
     let (user_label, full_prompt) =
         build_initial_prompt(&question, target_sub, mode, &notes_text, &all_questions);
 
@@ -178,7 +178,7 @@ pub async fn ask_question(
         } else {
             let all_questions = repo::list_questions_with_subs().await?;
             let base_path = laravel::config().app.base_path.clone();
-            let notes_text = extract_question_notes_text(&question.source_files, &base_path);
+            let notes_text = extract_question_notes_text(&question.title, &question.source_files, &base_path);
             let (_, full_prompt) = build_ask_prompt(
                 &question,
                 &user_question,
@@ -192,7 +192,7 @@ pub async fn ask_question(
     } else {
         let all_questions = repo::list_questions_with_subs().await?;
         let base_path = laravel::config().app.base_path.clone();
-        let notes_text = extract_question_notes_text(&question.source_files, &base_path);
+        let notes_text = extract_question_notes_text(&question.title, &question.source_files, &base_path);
         let (stored_display, full_prompt) = build_ask_prompt(
             &question,
             &user_question,
@@ -327,7 +327,7 @@ pub async fn send_message(
     } else {
         let all_questions = repo::list_questions_with_subs().await?;
         let base_path = laravel::config().app.base_path.clone();
-        let notes_text = extract_question_notes_text(&question.source_files, &base_path);
+        let notes_text = extract_question_notes_text(&question.title, &question.source_files, &base_path);
         if mode == TutorMode::Ask || quote_clean.is_some() {
             let (_, full) = build_ask_prompt(
                 &question,

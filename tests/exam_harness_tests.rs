@@ -17,7 +17,7 @@ use sgu_papshev_exam_harness::domain::coverage::{StudyPhase, compute_coverage};
 use sgu_papshev_exam_harness::domain::scheduler::{PaceRole, PhaseMode, build_schedule};
 use sgu_papshev_exam_harness::domain::tickets::build_tickets;
 use sgu_papshev_exam_harness::domain::typst_render::{
-    render_question_notes, render_typst_to_html,
+    extract_question_notes_text, render_question_notes, render_typst_to_html,
 };
 
 fn test_app() -> Application {
@@ -158,23 +158,62 @@ async fn test_anti_burnout_scheduler_invariants() {
 fn test_typst_notes_renderer_and_escaping() {
     let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
 
-    let html_01 = render_question_notes(&["data/tickets/sections/01.typ".to_string()], &base);
+    let html_01 = render_question_notes(
+        "Понятие информационной системы, виды информационных систем. Классификация информационных систем",
+        &["data/tickets/sections/01.typ".to_string()],
+        &base,
+    );
     assert!(html_01.contains("<h3>Понятие информационной системы"));
-    assert!(html_01.contains(r#"src="/ticket-images/1-1.png""#));
-    assert!(html_01.contains("<u>состояниях</u>"));
+    assert!(html_01.contains("<strong>Коробочное ПО</strong>"));
+    assert!(!html_01.contains("Диаграмма состояний"));
+    assert!(!html_01.contains("1-1.png"));
 
-    // #include expansion for question 17 (includes use-case-diagram.typ)
-    let html_17 = render_question_notes(&["data/tickets/sections/17.typ".to_string()], &base);
-    assert!(html_17.contains("Диаграмма прецедентов"));
-    assert!(html_17.contains(r#"src="/ticket-images/17-use-case-example.png""#));
+    let html_state_diag = render_question_notes(
+        "Диаграмма состояний",
+        &["data/tickets/sections/01.typ".to_string()],
+        &base,
+    );
+    assert!(html_state_diag.contains("<h3>Диаграмма состояний</h3>"));
+    assert!(html_state_diag.contains(r#"src="/ticket-images/1-1.png""#));
+    assert!(html_state_diag.contains("<u>состояниях</u>"));
+    assert!(!html_state_diag.contains("Коробочное ПО"));
 
-    // Typst definition list (`/ Term: description`) and fenced Python code block from 15.typ
-    let html_15 = render_question_notes(&["data/tickets/sections/15.typ".to_string()], &base);
-    assert!(html_15.contains(r#"<div class="typst-def"><strong>Структурные диаграммы</strong> — "#));
-    assert!(!html_15.contains("/ Структурные диаграммы:"));
-    assert!(html_15.contains(r#"<pre class="typst-code"><code class="language-python">"#));
-    assert!(html_15.contains("class VideoFile:\n    def __init__(self, filename):"));
-    assert!(!html_15.contains("```python"));
+    // Shared diagram question 23 uses standalone use-case-diagram.typ (no sibling ticket sections)
+    let html_23 = render_question_notes(
+        "Диаграмма прецедентов (диаграмма вариантов использования). Уровни прецедентов. Нотация диаграмм прецедентов. Прецеденты и сценарии. Отношения включения и расширения",
+        &[
+            "data/tickets/sections/use-case-diagram.typ".to_string(),
+            "data/tickets/sections/17.typ".to_string(),
+            "data/tickets/sections/20.typ".to_string(),
+        ],
+        &base,
+    );
+    assert!(html_23.contains("Диаграмма прецедентов"));
+    assert!(html_23.contains(r#"src="/ticket-images/17-use-case-example.png""#));
+    assert!(html_23.contains(r#"src="/ticket-images/17-actor.png""#));
+    assert!(!html_23.contains("Компоновщик"));
+    assert!(!html_23.contains("SOLID"));
+
+    // Typst definition list (`/ Term: description`) from Q20 in 15.typ (without Q34 Фасад)
+    let html_20 = render_question_notes(
+        "Язык UML. Основные виды диаграмм. Строительные блоки UML",
+        &["data/tickets/sections/15.typ".to_string()],
+        &base,
+    );
+    assert!(html_20.contains(r#"<div class="typst-def"><strong>Структурные диаграммы</strong> — "#));
+    assert!(!html_20.contains("/ Структурные диаграммы:"));
+    assert!(!html_20.contains("class VideoFile:"));
+
+    // Fenced Python code block from Q34 Фасад in 15.typ (without Q20 UML)
+    let html_34 = render_question_notes(
+        "Паттерн «Фасад». Пример решаемой на основе данного шаблона задачи",
+        &["data/tickets/sections/15.typ".to_string()],
+        &base,
+    );
+    assert!(html_34.contains(r#"<pre class="typst-code"><code class="language-python">"#));
+    assert!(html_34.contains("class VideoFile:\n    def __init__(self, filename):"));
+    assert!(!html_34.contains("```python"));
+    assert!(!html_34.contains("Структурные диаграммы"));
 
     // XSS escaping check
     let unsafe_html = render_typst_to_html("== <script>alert(1)</script>\n\nТекст *жирный* `code`");
@@ -182,6 +221,112 @@ fn test_typst_notes_renderer_and_escaping() {
     assert!(unsafe_html.contains("&lt;script&gt;"));
     assert!(unsafe_html.contains("<strong>жирный</strong>"));
     assert!(unsafe_html.contains("<code>code</code>"));
+}
+
+#[laravel::test(app = test_app)]
+async fn test_all_40_questions_render_strictly_their_own_section() {
+    let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let questions = repo::list_questions_with_subs().await.unwrap();
+    assert_eq!(questions.len(), 40);
+
+    // Verify no two questions sharing the same single numbered ticket file ever resolve to the same section
+    let mut rendered_by_id = std::collections::HashMap::new();
+    for q in &questions {
+        let html = render_question_notes(&q.title, &q.source_files, &base);
+        let text = extract_question_notes_text(&q.title, &q.source_files, &base);
+
+        assert!(
+            html.len() > 100,
+            "Q{} ({}) rendered unexpectedly short HTML: {}",
+            q.id,
+            q.title,
+            html
+        );
+        assert!(
+            text.len() > 80,
+            "Q{} ({}) extracted unexpectedly short text",
+            q.id,
+            q.title
+        );
+
+        let h3_count = html.matches("<h3>").count();
+        assert_eq!(
+            h3_count, 1,
+            "Q{} ({}) should contain exactly 1 top-level <h3> section heading, got {h3_count}",
+            q.id, q.title
+        );
+        assert!(
+            !html.contains("#let activity-diagram-notation"),
+            "Q{} leaked raw #let directive",
+            q.id
+        );
+        assert!(
+            !html.contains("#ref(label-text)"),
+            "Q{} leaked raw #ref(label-text)",
+            q.id
+        );
+        assert!(
+            !html.contains("#label-text"),
+            "Q{} leaked raw #label-text",
+            q.id
+        );
+        rendered_by_id.insert(q.id, html);
+    }
+
+    for i in 0..questions.len() {
+        for j in (i + 1)..questions.len() {
+            let a = &questions[i];
+            let b = &questions[j];
+            assert_ne!(
+                rendered_by_id[&a.id], rendered_by_id[&b.id],
+                "Q{} ({}) and Q{} ({}) resolved to identical notes!",
+                a.id, a.title, b.id, b.title
+            );
+        }
+    }
+
+    let get_q = |id: i64| questions.iter().find(|q| q.id == id).unwrap();
+
+    // Ticket 06: Q6 (Стандарты) vs Q31 (Паттерн Состояние)
+    let q6 = get_q(6);
+    let q6_html = render_question_notes(&q6.title, &q6.source_files, &base);
+    let q6_text = extract_question_notes_text(&q6.title, &q6.source_files, &base);
+    assert!(q6_html.contains("ГОСТ 34.601-90"));
+    assert!(!q6_html.contains("AudioPlayer"));
+    assert!(!q6_html.contains("Состояние"));
+    assert!(!q6_text.contains("AudioPlayer"));
+
+    let q31 = get_q(31);
+    let q31_html = render_question_notes(&q31.title, &q31.source_files, &base);
+    assert!(q31_html.contains("AudioPlayer"));
+    assert!(!q31_html.contains("ГОСТ 34.601-90"));
+
+    // Ticket 19 & 21: Q15 (GRASP) vs Q24 (Диаграмма деятельности)
+    let q15 = get_q(15);
+    let q15_html = render_question_notes(&q15.title, &q15.source_files, &base);
+    assert!(q15_html.contains("GRASP"));
+    assert!(!q15_html.contains("Диаграмма деятельности"));
+
+    let q24 = get_q(24);
+    let q24_html = render_question_notes(&q24.title, &q24.source_files, &base);
+    assert!(q24_html.contains("Составная активность"));
+    assert!(q24_html.contains("/ticket-images/19-1.png"));
+    assert!(!q24_html.contains("GRASP"));
+    assert!(!q24_html.contains("Порождающие"));
+
+    // Shared diagram Q21 (Диаграмма последовательности)
+    let q21 = get_q(21);
+    let q21_html = render_question_notes(&q21.title, &q21.source_files, &base);
+    assert!(q21_html.contains("Диаграмма последовательности"));
+    assert!(q21_html.contains("/ticket-images/18-1.png"));
+    assert!(!q21_html.contains("Закон Деметры"));
+    assert!(!q21_html.contains("Антипаттерны"));
+
+    // Ticket 13: Q37 (Шаблонный метод — heading has no guillemets and capital М)
+    let q37 = get_q(37);
+    let q37_html = render_question_notes(&q37.title, &q37.source_files, &base);
+    assert!(q37_html.contains("Шаблонный"));
+    assert!(!q37_html.contains("Зависимость (Dependency)"));
 }
 
 #[test]
@@ -407,7 +552,8 @@ async fn test_http_routes_and_htmx_familiarity_update(app: Application) {
         .await
         .assert_ok()
         .assert_see("Понятие информационной системы")
-        .assert_see("/ticket-images/1-1.png")
+        .assert_see("Коробочное ПО")
+        .assert_dont_see("Диаграмма состояний")
         .assert_see("AI-тренажёр")
         .assert_see_html(r#"id="ticket-notes-body""#)
         .assert_see_html(r#"id="notes-selection-fab""#)

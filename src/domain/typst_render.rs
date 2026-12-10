@@ -50,6 +50,26 @@ fn resolve_source_path(source_file: &str, base_path: &Path) -> Option<PathBuf> {
     Some(base_path.join(rel))
 }
 
+fn strip_typst_let_wrapper(raw: &str) -> String {
+    let lines: Vec<&str> = raw.lines().collect();
+    let first_non_empty = lines.iter().position(|l| !l.trim().is_empty());
+    let last_non_empty = lines.iter().rposition(|l| !l.trim().is_empty());
+
+    if let (Some(first), Some(last)) = (first_non_empty, last_non_empty) {
+        let first_trimmed = lines[first].trim();
+        let last_trimmed = lines[last].trim();
+        if first < last
+            && first_trimmed.starts_with("#let ")
+            && first_trimmed.ends_with("= [")
+            && last_trimmed == "]"
+        {
+            return lines[first + 1..last].join("\n");
+        }
+    }
+
+    raw.to_string()
+}
+
 fn expand_typst_includes(path: &Path, visited: &mut HashSet<PathBuf>, depth: usize) -> String {
     if depth > 4 || !visited.insert(path.to_path_buf()) {
         return String::new();
@@ -57,10 +77,11 @@ fn expand_typst_includes(path: &Path, visited: &mut HashSet<PathBuf>, depth: usi
     let Ok(raw) = std::fs::read_to_string(path) else {
         return String::new();
     };
+    let unwrapped = strip_typst_let_wrapper(&raw);
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     let mut out = String::new();
 
-    for line in raw.lines() {
+    for line in unwrapped.lines() {
         let trimmed = line.trim();
         if let Some(caps) = RE_INCLUDE.captures(trimmed) {
             let target = parent.join(&caps[1]);
@@ -72,15 +93,8 @@ fn expand_typst_includes(path: &Path, visited: &mut HashSet<PathBuf>, depth: usi
         } else if RE_ACTIVITY_CALL.is_match(trimmed) {
             let target = parent.join("activity-diagram.typ");
             if let Ok(act_raw) = std::fs::read_to_string(&target) {
-                // Strip the `#let activity-diagram-notation(...) = [...]` wrapper lines cleanly
-                for act_line in act_raw.lines() {
-                    let t = act_line.trim();
-                    if t.starts_with("#let activity-diagram-notation") || t == "]" {
-                        continue;
-                    }
-                    out.push_str(act_line);
-                    out.push('\n');
-                }
+                out.push_str(&strip_typst_let_wrapper(&act_raw));
+                out.push('\n');
             }
         } else {
             out.push_str(line);
@@ -89,6 +103,151 @@ fn expand_typst_includes(path: &Path, visited: &mut HashSet<PathBuf>, depth: usi
     }
 
     out
+}
+
+fn is_numbered_ticket_file(source_file: &str) -> bool {
+    Path::new(source_file)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .is_some_and(|stem| !stem.is_empty() && stem.chars().all(|c| c.is_ascii_digit()))
+}
+
+fn normalize_heading_tokens(text: &str) -> Vec<String> {
+    let lowered = text.to_lowercase().replace('ё', "е");
+    let cleaned: String = lowered
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect();
+    cleaned
+        .split_whitespace()
+        .map(str::to_string)
+        .collect()
+}
+
+fn score_heading_match(question_title: &str, heading: &str) -> usize {
+    let q_tokens = normalize_heading_tokens(question_title);
+    let h_tokens = normalize_heading_tokens(heading);
+    if q_tokens.is_empty() || h_tokens.is_empty() {
+        return 0;
+    }
+
+    let q_norm = q_tokens.join(" ");
+    let h_norm = h_tokens.join(" ");
+    if q_norm == h_norm {
+        return 10_000;
+    }
+
+    let q_set: HashSet<&str> = q_tokens.iter().map(String::as_str).collect();
+    let h_set: HashSet<&str> = h_tokens.iter().map(String::as_str).collect();
+    let shared = q_set.intersection(&h_set).count();
+
+    if q_norm.contains(&h_norm) || h_norm.contains(&q_norm) {
+        return 5_000 + shared * 100;
+    }
+
+    let union = q_set.union(&h_set).count().max(1);
+    (shared * 1_000) / union
+}
+
+struct TypstSection {
+    heading: String,
+    content: String,
+}
+
+fn split_top_level_sections(expanded: &str) -> Vec<TypstSection> {
+    let mut sections: Vec<TypstSection> = Vec::new();
+    let mut current_heading: Option<String> = None;
+    let mut current_lines: Vec<&str> = Vec::new();
+    let mut in_code_block = false;
+
+    for line in expanded.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("```") {
+            in_code_block = !in_code_block;
+        }
+        if !in_code_block {
+            if let Some(heading) = trimmed.strip_prefix("== ") {
+                if let Some(prev_heading) = current_heading.take() {
+                    sections.push(TypstSection {
+                        heading: prev_heading,
+                        content: current_lines.join("\n"),
+                    });
+                    current_lines.clear();
+                }
+                current_heading = Some(heading.trim().to_string());
+                current_lines.push(line);
+                continue;
+            }
+        }
+        if current_heading.is_some() {
+            current_lines.push(line);
+        }
+    }
+
+    if let Some(heading) = current_heading {
+        sections.push(TypstSection {
+            heading,
+            content: current_lines.join("\n"),
+        });
+    }
+
+    sections
+}
+
+fn extract_matching_section(expanded: &str, question_title: &str) -> String {
+    if question_title.trim().is_empty() {
+        return expanded.to_string();
+    }
+    let sections = split_top_level_sections(expanded);
+    if sections.len() <= 1 {
+        return expanded.to_string();
+    }
+    sections
+        .into_iter()
+        .max_by_key(|sec| score_heading_match(question_title, &sec.heading))
+        .map(|sec| sec.content)
+        .unwrap_or_else(|| expanded.to_string())
+}
+
+fn load_question_typst_source(
+    question_title: &str,
+    source_files: &[String],
+    base_path: &Path,
+) -> String {
+    // Shared diagram questions (e.g. seq-diagram.typ, use-case-diagram.typ, activity-diagram.typ)
+    // list their dedicated standalone file alongside numbered ticket files that include it.
+    // Prefer the standalone file(s) so sibling questions from those tickets are never leaked.
+    let standalone_files: Vec<&String> = source_files
+        .iter()
+        .filter(|f| !is_numbered_ticket_file(f))
+        .collect();
+
+    let mut visited = HashSet::new();
+    if !standalone_files.is_empty() {
+        let mut combined = String::new();
+        for file in standalone_files {
+            if let Some(full) = resolve_source_path(file, base_path) {
+                combined.push_str(&expand_typst_includes(&full, &mut visited, 0));
+                combined.push('\n');
+            }
+        }
+        let has_top_heading = !split_top_level_sections(&combined).is_empty();
+        if !combined.trim().is_empty() && !has_top_heading && !question_title.trim().is_empty() {
+            return format!("== {}\n\n{}", question_title.trim(), combined);
+        }
+        return combined;
+    }
+
+    let mut combined = String::new();
+    for file in source_files {
+        if let Some(full) = resolve_source_path(file, base_path) {
+            let expanded = expand_typst_includes(&full, &mut visited, 0);
+            let extracted = extract_matching_section(&expanded, question_title);
+            combined.push_str(&extracted);
+            combined.push('\n');
+        }
+    }
+    combined
 }
 
 fn extract_image_filename(raw_path: &str) -> Option<String> {
@@ -100,7 +259,10 @@ fn extract_image_filename(raw_path: &str) -> Option<String> {
 }
 
 fn format_inline(raw: &str) -> String {
-    let mut text = raw.replace("---", "—").replace("\\~", "~");
+    let mut text = raw
+        .replace("---", "—")
+        .replace("\\~", "~")
+        .replace("#ref(label-text)", "схему выше");
     text = text.replace("#quote[", "").trim_end_matches(']').to_string();
 
     // Tokenize inline code spans first so emphasis isn't applied inside code
@@ -179,7 +341,10 @@ fn should_skip_layout_line(trimmed: &str) -> bool {
         || trimmed.starts_with("#figure(")
         || trimmed.starts_with("#table(")
         || trimmed.starts_with("#align(")
+        || trimmed.starts_with("#place(")
+        || trimmed.starts_with("#set ")
         || trimmed.starts_with("#block[")
+        || trimmed.starts_with(") #")
         || trimmed.starts_with("columns:")
         || trimmed.starts_with("column-gutter:")
         || trimmed.starts_with("row-gutter:")
@@ -192,6 +357,53 @@ fn should_skip_layout_line(trimmed: &str) -> bool {
         || trimmed == "],"
         || trimmed == "["
         || trimmed.starts_with("figure(")
+}
+
+fn collapse_multiline_image_calls(src: &str) -> String {
+    let mut out = String::with_capacity(src.len());
+    let mut in_code_block = false;
+    let mut image_buf: Option<String> = None;
+
+    for line in src.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("```") {
+            if let Some(buf) = image_buf.take() {
+                out.push_str(&buf);
+                out.push('\n');
+            }
+            in_code_block = !in_code_block;
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        if in_code_block {
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        if let Some(ref mut buf) = image_buf {
+            buf.push(' ');
+            buf.push_str(trimmed);
+            if trimmed.contains(')') {
+                out.push_str(buf);
+                out.push('\n');
+                image_buf = None;
+            }
+            continue;
+        }
+        if (trimmed == "image(" || trimmed == "#image(") && !trimmed.contains(')') {
+            image_buf = Some(trimmed.to_string());
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+
+    if let Some(buf) = image_buf {
+        out.push_str(&buf);
+        out.push('\n');
+    }
+    out
 }
 
 fn render_code_block(lang: &str, lines: &[String]) -> String {
@@ -285,7 +497,8 @@ pub fn render_typst_to_html(typst_src: &str) -> String {
         }
     };
 
-    for raw_line in typst_src.lines() {
+    let preprocessed = collapse_multiline_image_calls(typst_src);
+    for raw_line in preprocessed.lines() {
         let trimmed = raw_line.trim();
 
         // Fenced code blocks (` ```lang ` ... ` ``` `)
@@ -444,15 +657,12 @@ pub fn render_typst_to_html(typst_src: &str) -> String {
     html
 }
 
-pub fn render_question_notes(source_files: &[String], base_path: &Path) -> String {
-    let mut visited = HashSet::new();
-    let mut combined = String::new();
-    for file in source_files {
-        if let Some(full) = resolve_source_path(file, base_path) {
-            combined.push_str(&expand_typst_includes(&full, &mut visited, 0));
-            combined.push('\n');
-        }
-    }
+pub fn render_question_notes(
+    question_title: &str,
+    source_files: &[String],
+    base_path: &Path,
+) -> String {
+    let combined = load_question_typst_source(question_title, source_files, base_path);
     if combined.trim().is_empty() {
         return "<p class=\"opacity-60\">Исходный конспект для этого вопроса не найден.</p>"
             .to_string();
@@ -460,21 +670,24 @@ pub fn render_question_notes(source_files: &[String], base_path: &Path) -> Strin
     render_typst_to_html(&combined)
 }
 
-pub fn extract_question_notes_text(source_files: &[String], base_path: &Path) -> String {
-    let mut visited = HashSet::new();
-    let mut combined = String::new();
-    for file in source_files {
-        if let Some(full) = resolve_source_path(file, base_path) {
-            combined.push_str(&expand_typst_includes(&full, &mut visited, 0));
-            combined.push('\n');
-        }
-    }
+pub fn extract_question_notes_text(
+    question_title: &str,
+    source_files: &[String],
+    base_path: &Path,
+) -> String {
+    let combined = load_question_typst_source(question_title, source_files, base_path);
     combined
         .lines()
         .filter(|l| {
             let t = l.trim();
-            !t.starts_with("#pagebreak") && !t.starts_with("#grid") && !t.starts_with("#align")
+            !t.starts_with("#pagebreak")
+                && !t.starts_with("#grid")
+                && !t.starts_with("#align")
+                && !t.starts_with("#place(")
+                && !t.starts_with("#set ")
+                && !t.starts_with(") #")
         })
+        .map(|l| l.replace("#ref(label-text)", "схему выше"))
         .collect::<Vec<_>>()
         .join("\n")
 }
