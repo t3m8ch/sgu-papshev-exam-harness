@@ -1,0 +1,36 @@
+<div
+  id="global-chat-progress"
+  {% if oob %}hx-swap-oob="true"{% endif %}
+  class="rounded-xl border border-base-300/70 bg-base-200/45 p-3 space-y-2.5 shrink-0"
+>
+  <div class="flex items-center justify-between text-xs">
+    <span class="font-semibold opacity-75">Прогресс по курсу</span>
+    <span class="font-mono text-[11px]">
+      <span class="text-amber-600 dark:text-amber-400 font-semibold">{{ coverage.overall.surf_pct }}%</span>
+      <span class="opacity-40">/</span>
+      <span class="text-emerald-600 dark:text-emerald-400 font-semibold">{{ coverage.overall.deep_pct }}%</span>
+    </span>
+  </div>
+
+  <div class="space-y-1">
+    <div class="dual-track h-1.5" title="Поверхностно+: {{ coverage.overall.surf_count }} из {{ coverage.overall.total }}">
+      <div class="dual-fill-surf" style="width: {{ coverage.overall.surf_pct_exact }}%"></div>
+    </div>
+    <div class="dual-track h-1.5" title="Глубоко: {{ coverage.overall.deep_count }} из {{ coverage.overall.total }}">
+      <div class="dual-fill-deep" style="width: {{ coverage.overall.deep_pct_exact }}%"></div>
+    </div>
+  </div>
+
+  <div class="space-y-1 pt-1 border-t border-base-300/60">
+    {% for item in coverage.by_type %}
+      <div class="flex items-center justify-between gap-2 text-[11px]">
+        <span class="opacity-70 truncate">{{ item.label }}</span>
+        <span class="font-mono shrink-0">
+          <span class="text-amber-600 dark:text-amber-400">{{ item.coverage.surf_pct }}%</span>
+          <span class="opacity-35">/</span>
+          <span class="text-emerald-600 dark:text-emerald-400">{{ item.coverage.deep_pct }}%</span>
+        </span>
+      </div>
+    {% endfor %}
+  </div>
+</div>

@@ -1,0 +1,369 @@
+<section
+  id="ai-panel"
+  data-global-chat="1"
+  class="global-chat-panel flex-1 min-w-0 min-h-0 rounded-2xl border border-base-300/80 bg-base-100 p-4 sm:p-5 shadow-xs flex flex-col gap-3.5"
+>
+  <!-- Шапка глобального чата -->
+  <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-base-300/70 shrink-0">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <button
+        type="button"
+        onclick="toggleGlobalSidebar()"
+        class="btn btn-xs btn-ghost border border-base-300/80 lg:hidden shrink-0"
+        title="Показать или скрыть список чатов"
+      >
+        Чаты{% if sessions is defined and sessions | length > 0 %} ({{ sessions | length }}){% endif %}
+      </button>
+      <div class="min-w-0">
+        <h1 class="font-display text-lg sm:text-xl font-bold leading-tight truncate">Глобальный чат</h1>
+        <p class="text-xs opacity-65 mt-0.5 truncate">
+          Весь курс · 40 вопросов и 22 билета · доступ ко всем конспектам, памяти и оценкам
+        </p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+      <div class="w-full sm:w-72">
+        {% include "partials/acp_config.html" %}
+      </div>
+      {% if active_session %}
+        <button
+          type="button"
+          hx-get="/chat/new"
+          hx-target="#global-chat-shell"
+          hx-swap="outerHTML"
+          hx-push-url="/chat"
+          class="btn btn-xs btn-ghost border border-base-300/80 opacity-80 hover:opacity-100"
+          title="Начать новый глобальный чат — текущий сохранится в списке слева"
+        >
+          + Новый
+        </button>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Лента сообщений -->
+  <div id="ai-chat-log" class="flex-1 min-h-0 overflow-y-auto space-y-3.5 pr-1">
+    {% if ai_messages | length == 0 %}
+      <div class="h-full flex flex-col items-center justify-center py-6 px-2">
+        <div class="max-w-2xl w-full space-y-5">
+          <div class="text-center space-y-1.5">
+            <h2 class="font-display text-2xl font-bold tracking-tight">Учи темы сразу по всему курсу</h2>
+            <p class="text-sm opacity-75 leading-relaxed max-w-xl mx-auto">
+              Агент видит карту всех 40 вопросов, умеет читать любые конспекты билетов, сравнивать пересекающиеся темы
+              и обновлять оценки подвопросов сразу в нескольких билетах.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {% for s in starters %}
+              <form
+                hx-post="/chat/start"
+                hx-target="#global-chat-shell"
+                hx-swap="outerHTML"
+                class="m-0"
+              >
+                <input type="hidden" name="message" value="{{ s.prompt }}" />
+                <button
+                  type="submit"
+                  class="w-full h-full text-left rounded-xl border border-base-300/80 bg-base-200/40 hover:bg-base-200/80 hover:border-primary/50 p-3.5 transition-all space-y-1.5 cursor-pointer group"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold text-sm group-hover:text-primary transition-colors">{{ s.title }}</span>
+                    <span class="badge badge-xs badge-ghost border-base-300 shrink-0">{{ s.badge }}</span>
+                  </div>
+                  <div class="text-xs opacity-65 leading-snug">{{ s.subtitle }}</div>
+                </button>
+              </form>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    {% else %}
+      {% for msg in ai_messages %}
+        {% if msg.role == 'user' %}
+          <div
+            class="chat chat-end"
+            data-user-msg-id="{{ msg.id }}"
+            {% if active_session %}data-session-id="{{ active_session.id }}"{% endif %}
+          >
+            {% if active_session %}
+              <div class="chat-header text-xs opacity-65 mb-1 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onclick="openEditUserMessage(this)"
+                  class="btn btn-ghost btn-xs h-5 min-h-0 px-1.5 text-[11px] font-normal opacity-75 hover:opacity-100"
+                  title="Редактировать вопрос и перегенерировать ответ"
+                >
+                  Редактировать
+                </button>
+              </div>
+            {% endif %}
+            <div class="chat-bubble chat-bubble-primary text-sm leading-relaxed space-y-2 max-w-full break-words">
+              {% if msg.quote %}
+                {% if msg.quote_msg_id %}
+                  <button
+                    type="button"
+                    onclick="jumpToAiMessage({{ msg.quote_msg_id }})"
+                    data-jump-msg-id="{{ msg.quote_msg_id }}"
+                    class="block w-full text-left border-l-2 border-primary-content/70 bg-primary-content/10 hover:bg-primary-content/20 rounded-r-md px-2.5 py-1.5 text-xs transition-colors cursor-pointer"
+                    title="Перейти к цитируемому сообщению ИИ"
+                  >
+                    <span class="block text-[10px] uppercase tracking-wider opacity-75 mb-0.5">↩ Цитата из ответа ИИ</span>
+                    <span class="block italic line-clamp-4 whitespace-pre-wrap opacity-95">{{ msg.quote }}</span>
+                  </button>
+                {% else %}
+                  <blockquote class="border-l-2 border-primary-content/60 pl-2.5 text-xs opacity-90 italic line-clamp-4 whitespace-pre-wrap">{{ msg.quote }}</blockquote>
+                {% endif %}
+              {% endif %}
+              {% if msg.attachments | length > 0 %}
+                <div class="flex flex-wrap gap-1.5">
+                  {% for att in msg.attachments %}
+                    <button
+                      type="button"
+                      onclick="openDiagramModal('{{ att.url }}', 'Прикреплённое изображение')"
+                      class="block overflow-hidden rounded-lg border border-primary-content/30 bg-base-100/20 hover:border-primary-content/75 transition-all cursor-zoom-in"
+                      title="{{ att.original_name }} — открыть крупно"
+                    >
+                      <img
+                        src="{{ att.url }}"
+                        alt="{{ att.original_name }}"
+                        loading="lazy"
+                        class="max-h-48 max-w-[240px] object-cover block"
+                      />
+                    </button>
+                  {% endfor %}
+                </div>
+              {% endif %}
+              {% if msg.html %}<div data-user-msg-display class="space-y-2">{{ msg.html | safe }}</div>{% else %}<div data-user-msg-display class="hidden"></div>{% endif %}
+              {% if active_session %}
+                <textarea data-user-msg-source hidden>{{ msg.content }}</textarea>
+                <form
+                  data-user-msg-edit-form
+                  hx-post="/ai/sessions/{{ active_session.id }}/messages/{{ msg.id }}/edit"
+                  hx-target="#ai-panel"
+                  hx-swap="outerHTML"
+                  class="hidden space-y-2 min-w-[260px]"
+                >
+                  <textarea
+                    name="message"
+                    rows="2"
+                    {% if msg.attachments | length == 0 %}required{% endif %}
+                    data-chat-textarea
+                    data-edit-textarea
+                    placeholder="Подпись к сообщению…"
+                    class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-base-content text-sm leading-snug max-h-40 resize-none"
+                  ></textarea>
+                  <div class="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onclick="cancelEditUserMessage(this)"
+                      class="btn btn-xs btn-ghost text-primary-content/85 hover:text-primary-content"
+                    >
+                      Отмена
+                    </button>
+                    <button type="submit" class="btn btn-xs bg-base-100 text-base-content border-0 hover:bg-base-200">
+                      Сохранить
+                    </button>
+                  </div>
+                </form>
+              {% endif %}
+            </div>
+          </div>
+        {% elif msg.role == 'error' %}
+          <div class="alert alert-error text-sm py-2.5 break-words">{{ msg.content }}</div>
+        {% else %}
+          <div class="chat chat-start" id="ai-msg-{{ msg.id }}" data-ai-msg-id="{{ msg.id }}">
+            <div class="chat-header text-xs opacity-65 mb-1 flex items-center gap-1.5">
+              <span>Antigravity ACP</span>
+              <button
+                type="button"
+                onmousedown="event.preventDefault()"
+                onclick="quoteAiMessage(this)"
+                class="btn btn-ghost btn-xs h-5 min-h-0 px-1.5 text-[11px] font-normal opacity-75 hover:opacity-100"
+                title="Цитировать ответ или выделенный в нём фрагмент"
+              >
+                Цитировать
+              </button>
+              <button
+                type="button"
+                onclick="copyAiMarkdown(this)"
+                class="btn btn-ghost btn-xs h-5 min-h-0 px-1.5 text-[11px] font-normal opacity-75 hover:opacity-100"
+                title="Скопировать ответ в формате Markdown"
+              >
+                Копировать MD
+              </button>
+            </div>
+            <div class="chat-bubble bg-base-200 text-base-content text-sm max-w-full break-words">
+              {{ msg.html | safe }}
+            </div>
+            <textarea data-md-source hidden>{{ msg.content }}</textarea>
+          </div>
+        {% endif %}
+      {% endfor %}
+    {% endif %}
+
+    {% if active_turn_id %}
+      <div
+        class="chat chat-start"
+        data-turn-id="{{ active_turn_id }}"
+        data-acp-stream-url="/ai/turns/{{ active_turn_id }}/stream"
+      >
+        <div class="chat-header text-xs opacity-65 mb-1 flex items-center gap-1.5">
+          <span>Antigravity ACP</span>
+          <span data-stream-status class="badge badge-xs badge-ghost">
+            <span class="loading loading-dots loading-xs mr-1"></span>думает…
+          </span>
+          <button
+            type="button"
+            data-stop-turn-btn
+            data-turn-id="{{ active_turn_id }}"
+            onclick="stopAcpTurn(this)"
+            class="btn btn-xs btn-error btn-soft h-5 min-h-0 px-2 text-[11px] font-medium"
+            title="Остановить генерацию ответа"
+          >
+            ■ Стоп
+          </button>
+          <button
+            type="button"
+            data-quote-ai-btn
+            onmousedown="event.preventDefault()"
+            onclick="quoteAiMessage(this)"
+            class="hidden btn btn-ghost btn-xs h-5 min-h-0 px-1.5 text-[11px] font-normal opacity-75 hover:opacity-100"
+            title="Цитировать ответ или выделенный в нём фрагмент"
+          >
+            Цитировать
+          </button>
+          <button
+            type="button"
+            data-copy-md-btn
+            onclick="copyAiMarkdown(this)"
+            class="hidden btn btn-ghost btn-xs h-5 min-h-0 px-1.5 text-[11px] font-normal opacity-75 hover:opacity-100"
+            title="Скопировать ответ в формате Markdown"
+          >
+            Копировать MD
+          </button>
+        </div>
+        <div class="chat-bubble bg-base-200 text-base-content text-sm max-w-full break-words" data-stream-body>
+          <span class="opacity-60 text-xs">Подключение…</span>
+        </div>
+        <textarea data-md-source hidden></textarea>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Панель остановки активной генерации -->
+  <div
+    id="ai-stop-bar"
+    class="{% if not active_turn_id %}hidden {% endif %}flex items-center justify-between gap-2 rounded-lg border border-error/30 bg-error/10 px-3 py-1.5 text-xs shrink-0"
+  >
+    <span class="opacity-85">ИИ формирует ответ…</span>
+    <button
+      id="ai-stop-bar-btn"
+      type="button"
+      data-turn-id="{{ active_turn_id | default('') }}"
+      onclick="stopAcpTurn(this)"
+      class="btn btn-xs btn-error"
+    >
+      ■ Остановить
+    </button>
+  </div>
+
+  <!-- Поле ввода -->
+  {% if active_session %}
+    <form
+      id="ai-reply-form"
+      hx-post="/ai/sessions/{{ active_session.id }}/messages"
+      hx-encoding="multipart/form-data"
+      enctype="multipart/form-data"
+      hx-target="#ai-chat-log"
+      hx-swap="beforeend"
+      hx-on::after-request="if(event.detail.successful){ this.reset(); resetChatTextarea(this); clearAiPhotos(); }"
+      class="flex flex-col gap-2 pt-3 border-t border-base-300/70 shrink-0"
+    >
+      <input
+        id="ai-photo-input"
+        type="file"
+        name="images[]"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        multiple
+        class="hidden"
+      />
+      <div id="ai-photo-preview" class="hidden flex flex-wrap gap-2"></div>
+      <div id="ai-photo-error" class="hidden text-xs text-error px-1"></div>
+      <div class="ai-reply-row flex flex-col sm:flex-row sm:items-end gap-2 w-full">
+        <textarea
+          id="ai-reply-input"
+          name="message"
+          rows="1"
+          data-chat-textarea
+          placeholder="Напишите сообщение… (Shift+Enter — перенос, Ctrl/Cmd+V — вставить фото)"
+          class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-sm leading-snug min-h-[2.5rem] max-h-48 resize-none py-2"
+        ></textarea>
+        <div class="ai-reply-actions flex items-center gap-1.5 w-full sm:w-auto shrink-0">
+          <button
+            id="ai-photo-attach-btn"
+            type="button"
+            onclick="openAiPhotoPicker()"
+            class="btn btn-sm btn-ghost border border-base-300/80 gap-1 shrink-0"
+            title="Прикрепить фото (PNG, JPEG, WebP, GIF; также можно вставить из буфера Ctrl/Cmd+V или перетащить)"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4 opacity-80">
+              <path fill-rule="evenodd" d="M1 8a2 2 0 0 1 2-2h.93a2 2 0 0 0 1.664-.89l.812-1.22A2 2 0 0 1 8.07 3h3.86a2 2 0 0 1 1.664.89l.812 1.22A2 2 0 0 0 16.07 6H17a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8Zm13.5 3a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM10 14a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" clip-rule="evenodd" />
+            </svg>
+            <span class="text-xs">Фото</span>
+            <span id="ai-photo-count" class="hidden badge badge-xs badge-primary">0</span>
+          </button>
+          <button type="submit" class="btn btn-sm btn-primary flex-1 sm:flex-none sm:px-5">Отправить</button>
+        </div>
+      </div>
+    </form>
+  {% else %}
+    <form
+      id="ai-reply-form"
+      hx-post="/chat/start"
+      hx-encoding="multipart/form-data"
+      enctype="multipart/form-data"
+      hx-target="#global-chat-shell"
+      hx-swap="outerHTML"
+      class="flex flex-col gap-2 pt-3 border-t border-base-300/70 shrink-0"
+    >
+      <input
+        id="ai-photo-input"
+        type="file"
+        name="images[]"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        multiple
+        class="hidden"
+      />
+      <div id="ai-photo-preview" class="hidden flex flex-wrap gap-2"></div>
+      <div id="ai-photo-error" class="hidden text-xs text-error px-1"></div>
+      <div class="ai-reply-row flex flex-col sm:flex-row sm:items-end gap-2 w-full">
+        <textarea
+          id="ai-reply-input"
+          name="message"
+          rows="1"
+          data-chat-textarea
+          placeholder="Спросите про любые темы или билеты… (Shift+Enter — перенос, Ctrl/Cmd+V — вставить фото)"
+          class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-sm leading-snug min-h-[2.5rem] max-h-48 resize-none py-2"
+        ></textarea>
+        <div class="ai-reply-actions flex items-center gap-1.5 w-full sm:w-auto shrink-0">
+          <button
+            id="ai-photo-attach-btn"
+            type="button"
+            onclick="openAiPhotoPicker()"
+            class="btn btn-sm btn-ghost border border-base-300/80 gap-1 shrink-0"
+            title="Прикрепить фото (PNG, JPEG, WebP, GIF; также можно вставить из буфера Ctrl/Cmd+V или перетащить)"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4 opacity-80">
+              <path fill-rule="evenodd" d="M1 8a2 2 0 0 1 2-2h.93a2 2 0 0 0 1.664-.89l.812-1.22A2 2 0 0 1 8.07 3h3.86a2 2 0 0 1 1.664.89l.812 1.22A2 2 0 0 0 16.07 6H17a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8Zm13.5 3a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM10 14a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" clip-rule="evenodd" />
+            </svg>
+            <span class="text-xs">Фото</span>
+            <span id="ai-photo-count" class="hidden badge badge-xs badge-primary">0</span>
+          </button>
+          <button type="submit" class="btn btn-sm btn-primary flex-1 sm:flex-none sm:px-5">Отправить</button>
+        </div>
+      </div>
+    </form>
+  {% endif %}
+</section>

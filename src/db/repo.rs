@@ -5,8 +5,9 @@ use laravel::db;
 
 use crate::acp::prompts::{clean_user_message_for_prompt, decode_user_message_meta};
 use crate::db::models::{
-    AcpMessageAttachmentRow, AcpMessageRow, AcpSessionRow, AcpSessionSummary, QuestionRow,
-    QuestionWithSubs, StudyEventRow, SubquestionRow, TutorMemoryRow,
+    AcpMessageAttachmentRow, AcpMessageRow, AcpSessionRow, AcpSessionSummary,
+    GLOBAL_CHAT_QUESTION_ID, QuestionRow, QuestionWithSubs, StudyEventRow, SubquestionRow,
+    TutorMemoryRow,
 };
 
 pub async fn list_questions_with_subs() -> laravel::Result<Vec<QuestionWithSubs>> {
@@ -221,6 +222,7 @@ fn short_mode_label(mode: &str) -> &'static str {
         "quiz" => "Квиз",
         "structure_drill" => "Структура",
         "ask" => "Вопрос",
+        "global" => "Чат",
         _ => "Диалог",
     }
 }
@@ -303,6 +305,18 @@ pub async fn list_acp_session_summaries_for_question(
     }
 
     Ok(summaries)
+}
+
+pub async fn list_global_acp_sessions() -> laravel::Result<Vec<AcpSessionRow>> {
+    list_acp_sessions_for_question(GLOBAL_CHAT_QUESTION_ID).await
+}
+
+pub async fn list_global_acp_session_summaries() -> laravel::Result<Vec<AcpSessionSummary>> {
+    list_acp_session_summaries_for_question(GLOBAL_CHAT_QUESTION_ID).await
+}
+
+pub async fn delete_global_acp_session(session_id: &str) -> laravel::Result<bool> {
+    delete_acp_session(GLOBAL_CHAT_QUESTION_ID, session_id).await
 }
 
 pub async fn append_acp_message(

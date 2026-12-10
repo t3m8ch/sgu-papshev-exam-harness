@@ -1,0 +1,89 @@
+<div
+  id="global-chat-shell"
+  class="global-chat-shell flex flex-col lg:flex-row gap-4"
+>
+  <!-- Левая колонка: список глобальных чатов + живой прогресс по курсу -->
+  <aside
+    id="global-chat-sidebar"
+    class="hidden lg:flex flex-col gap-3 w-full lg:w-72 xl:w-80 shrink-0 rounded-2xl border border-base-300/80 bg-base-100 p-3.5 shadow-xs min-h-0"
+  >
+    <div class="flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-1.5">
+        <span class="font-display text-base font-bold">Диалоги</span>
+        {% if sessions | length > 0 %}
+          <span class="badge badge-xs badge-ghost border-base-300">{{ sessions | length }}</span>
+        {% endif %}
+      </div>
+      <div class="flex items-center gap-1">
+        <button
+          type="button"
+          hx-get="/chat/new"
+          hx-target="#global-chat-shell"
+          hx-swap="outerHTML"
+          hx-push-url="/chat"
+          class="btn btn-xs btn-primary"
+          title="Начать новый глобальный диалог"
+        >
+          + Новый чат
+        </button>
+        <button
+          type="button"
+          onclick="toggleGlobalSidebar(false)"
+          class="btn btn-ghost btn-xs btn-circle lg:hidden"
+          title="Скрыть список"
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+
+    <div class="flex-1 min-h-0 overflow-y-auto space-y-1 pr-0.5 max-h-64 lg:max-h-none">
+      {% if sessions | length == 0 %}
+        <div class="rounded-xl bg-base-200/40 p-3 text-xs opacity-65 text-center leading-relaxed">
+          Здесь появятся ваши глобальные чаты. Начните первый диалог справа.
+        </div>
+      {% else %}
+        {% for sess in sessions %}
+          <div
+            class="group flex items-center gap-1 rounded-xl border transition-colors {% if active_session and active_session.id == sess.id %}border-primary/45 bg-primary/10{% else %}border-transparent hover:border-base-300/80 hover:bg-base-200/50{% endif %}"
+          >
+            <button
+              type="button"
+              hx-get="/chat/session/{{ sess.id }}"
+              hx-target="#global-chat-shell"
+              hx-swap="outerHTML"
+              hx-push-url="/chat?session={{ sess.id }}"
+              class="flex-1 min-w-0 text-left px-2.5 py-2 space-y-1 cursor-pointer"
+            >
+              <div class="text-xs font-medium leading-snug line-clamp-2 {% if active_session and active_session.id == sess.id %}text-primary{% else %}opacity-90{% endif %}">
+                {{ sess.preview }}
+              </div>
+              <div class="flex items-center gap-1.5 text-[11px] opacity-55">
+                <span>{{ sess.message_count }} сообщ.</span>
+                <span>·</span>
+                <span>{{ sess.updated_label }}</span>
+              </div>
+            </button>
+            <button
+              type="button"
+              hx-post="/chat/session/{{ sess.id }}/delete"
+              hx-target="#global-chat-shell"
+              hx-swap="outerHTML"
+              hx-push-url="/chat"
+              onclick="event.stopPropagation()"
+              class="btn btn-ghost btn-xs btn-circle mr-1 opacity-40 group-hover:opacity-80 hover:!opacity-100 hover:text-error shrink-0"
+              title="Удалить чат навсегда"
+            >
+              ✕
+            </button>
+          </div>
+        {% endfor %}
+      {% endif %}
+    </div>
+
+    {% include "partials/global_chat_progress.html" %}
+  </aside>
+
+  <!-- Основная панель глобального чата -->
+  {% include "partials/global_chat_panel.html" %}
+</div>

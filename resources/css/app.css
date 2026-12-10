@@ -449,6 +449,43 @@ body.ai-expanded #ai-panel #ai-reply-form .ai-reply-row button[type="submit"] {
   background-color: color-mix(in oklab, var(--color-primary) 5%, var(--color-base-100));
 }
 
+/* Global full-page chat workspace */
+.global-chat-shell {
+  min-height: calc(100dvh - 8.5rem);
+}
+
+@media (min-width: 1024px) {
+  .global-chat-shell {
+    height: calc(100dvh - 6.25rem);
+  }
+}
+
+.global-chat-panel #ai-chat-log {
+  min-height: 20rem;
+}
+
+@media (min-width: 1024px) {
+  .global-chat-panel #ai-chat-log {
+    min-height: 0;
+  }
+}
+
+.global-chat-panel .ai-markdown {
+  font-size: 0.99rem;
+  line-height: 1.72;
+}
+
+.global-chat-panel .chat-bubble {
+  font-size: 0.97rem;
+  max-width: 84%;
+}
+
+@media (max-width: 640px) {
+  .global-chat-panel .chat-bubble {
+    max-width: 94%;
+  }
+}
+
 @keyframes aiMsgFlash {
   0% {
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 70%, transparent);

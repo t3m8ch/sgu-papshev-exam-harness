@@ -171,6 +171,7 @@ pub enum TutorMode {
     StructureDrill,
     Ask,
     FollowUp,
+    Global,
 }
 
 impl TutorMode {
@@ -181,6 +182,7 @@ impl TutorMode {
             "structure_drill" | "structure" => Self::StructureDrill,
             "ask" => Self::Ask,
             "follow_up" => Self::FollowUp,
+            "global" => Self::Global,
             _ => Self::ExplainSurface,
         }
     }
@@ -193,6 +195,7 @@ impl TutorMode {
             Self::StructureDrill => "structure_drill",
             Self::Ask => "ask",
             Self::FollowUp => "follow_up",
+            Self::Global => "global",
         }
     }
 
@@ -204,6 +207,7 @@ impl TutorMode {
             Self::StructureDrill => "Проверка структуры ответа",
             Self::Ask => "Вопрос по конспекту",
             Self::FollowUp => "Диалог с тьютором",
+            Self::Global => "Глобальный чат",
         }
     }
 }
@@ -438,6 +442,7 @@ pub fn build_initial_prompt(
             "Задача: ответь точно и понятно на вопрос студента, опираясь на конспект билета."
         }
         TutorMode::FollowUp => "Продолжи диалог с опорой на конспект билета.",
+        TutorMode::Global => "Свободный диалог по всему курсу с опорой на конспекты билетов.",
     };
 
     let full_prompt = format!(
@@ -622,6 +627,206 @@ pub fn build_recovery_prompt(
          ## Новое сообщение студента (режим: {}):\n{}\n\n\
          ## Инструкция:\n{mode_hint}",
         mode.display_title(),
+        clean_user_message_for_prompt(latest_user_message.trim()),
+    )
+}
+
+fn build_global_course_catalog(all_questions: &[QuestionWithSubs]) -> String {
+    if all_questions.is_empty() {
+        return String::new();
+    }
+    let blocks: Vec<String> = all_questions
+        .iter()
+        .map(|q| {
+            let tickets = q
+                .tickets
+                .iter()
+                .map(|t| t.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
+            let files = q.source_files.join(", ");
+            let subs = q
+                .subquestions
+                .iter()
+                .map(|s| {
+                    let struct_tag = if s.is_structure { " [СТРУКТУРА]" } else { "" };
+                    format!(
+                        "  - {}{}: {} [{}]",
+                        s.id, struct_tag, s.title, s.familiarity
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            format!(
+                "### №{} · {} ({}, {} · билеты: {} · файлы: {} · прогресс: {}/{} поверхн., {}/{} глубоко)\n{}\n{}",
+                q.id,
+                q.question_type,
+                q.grind,
+                q.volume,
+                tickets,
+                files,
+                q.surf_count,
+                q.total_subs,
+                q.deep_count,
+                q.total_subs,
+                q.title,
+                subs
+            )
+        })
+        .collect();
+
+    format!(
+        "\n\n## Полный каталог курса ({} вопросов, 22 билета; уровень подвопросов: [0] не знаком, [1] поверхностно, [2] глубоко):\n{}",
+        all_questions.len(),
+        blocks.join("\n\n")
+    )
+}
+
+fn build_global_memory_section(memories: &[TutorMemoryRow]) -> String {
+    let entries = if memories.is_empty() {
+        "_Записей пока нет._".to_string()
+    } else {
+        memories
+            .iter()
+            .map(|m| {
+                let scope_label = match m.question_id {
+                    Some(qid) => format!("вопрос №{qid}"),
+                    None => "global".to_string(),
+                };
+                format!(
+                    "- [#{} | {} | {}] {}",
+                    m.id, scope_label, m.category, m.content
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+
+    format!(
+        "\n\n## Долговременная память о студенте (MCP `tutor_memory`):\n\
+         {entries}\n\n\
+         ### Как работать с памятью (MCP-инструменты `memory_list`, `memory_add`, `memory_update`, `memory_delete`):\n\
+         - Опирайся на записи выше: используй придуманные студентом мнемоники и формулировки, учитывай его стиль обучения и точечно перепроверяй старые пробелы.\n\
+         - Вызывай `memory_add` / `memory_update` / `memory_delete` **только** когда в диалоге появилось что-то долгосрочно ценное:\n\
+           1. `mnemonic` (`scope=\"question\"`, `question_id=1..40` или `scope=\"global\"` для общих схем по нескольким билетам): личная ментальная модель, схема, аналогия или «слово-лампочка».\n\
+           2. `weak_spot` (`scope=\"question\"`, `question_id=1..40` или `scope=\"global\"`): устойчивый пробел/путаница. Когда пробел уверенно закрыт — удали через `memory_delete(id)`.\n\
+           3. `preference` (`scope=\"global\"`): явное предпочтение формата обучения/общения.\n\
+           4. `bridge` (`scope=\"global\"` или `\"question\"`): кросс-билетная связка или отложенная договорённость.\n\
+         - Если студент доработал существующую мнемонику — обновляй старую запись через `memory_update(id, ...)`, не плоди дубликаты.\n\
+         - **НЕ записывай:** факты из конспектов, текущие числовые оценки 0/1/2, разовые обычные вопросы и опечатки голосовой диктовки.\n\n\
+         ### Управление оценками изученности по всему курсу (MCP-инструменты `subquestion_list`, `subquestion_set_familiarity`):\n\
+         - Ты можешь **обновлять степень изученности любых подвопросов сразу из нескольких вопросов/билетов** (`0` — не знаком, `1` — поверхностно, `2` — глубоко) через `subquestion_set_familiarity(subquestion_id, level, reason)` — прогресс в интерфейсе харнесса обновится автоматически.\n\
+         - Когда студент проходит сквозное обучение или квиз по кластеру тем (например, все стандарты, все паттерны или все диаграммы) и реально воспроизвёл материал, покрывающий несколько подвопросов из разных вопросов — смело обновляй **каждый** проверенный подвопрос отдельным вызовом `subquestion_set_familiarity`.\n\
+         - **Не меняй оценку**, пока студент сам не воспроизвёл материал (или прямо не попросил поставить оценку). Не занижай из-за артефактов голосовой диктовки — сначала уточни.\n\
+         - После обновлений кратко перечисли в ответе выставленные оценки (например: *«Обновил оценки: **6.2 → 2**, **7.4 → 2**, **13.1 → 1**»*)."
+    )
+}
+
+pub fn build_global_initial_prompt(
+    user_message: &str,
+    all_questions: &[QuestionWithSubs],
+    memories: &[TutorMemoryRow],
+) -> String {
+    let catalog = build_global_course_catalog(all_questions);
+    let memory_section = build_global_memory_section(memories);
+
+    format!(
+        "Ты — понятный, системный и дружелюбный экзаменационный тьютор по дисциплине «Проектирование информационных систем» (СГУ, экзамен Папшева). Отвечай на русском языке в формате Markdown.\n\
+         Ты работаешь в режиме **Глобального чата по всему курсу** — этот диалог не привязан к одному конкретному вопросу. Студент использует этот режим, чтобы изучать пересекающиеся темы сразу по нескольким вопросам и билетам (например, заучить все стандарты разом, сравнить паттерны или диаграммы, провести сквозной квиз по слабым подвопросам).\n\
+         Тебе доступны все конспекты курса в файлах `data/tickets/sections/*.typ` (только чтение, файлы не изменяй). Когда студент спрашивает про группу тем, стандарты или конкретные вопросы — **обязательно прочитай нужные `.typ`-файлы**, опирайся на точные формулировки из конспектов, своди пересечения в единую систему и явно указывай номера вопросов, подвопросов и билетов (например, `№6`, `7.4`, билеты 6, 7).\
+         {catalog}{memory_section}\n\n\
+         ## Сообщение студента:\n{}\n\n\
+         ## Инструкция:\nОтветь чётко, структурно и по существу. Если студент хочет выучить или проверить блок тем — предложи чёткий пошаговый план или начни с первого компактного шага/вопроса, не перегружая одной гигантской простынёй без запроса.",
+        clean_user_message_for_prompt(user_message.trim()),
+    )
+}
+
+pub fn build_global_followup_prompt(
+    user_message: &str,
+    selected_quote: Option<&str>,
+    quote_from_ai: bool,
+) -> String {
+    let quote_section = match selected_quote.map(str::trim).filter(|q| !q.is_empty()) {
+        Some(q) => {
+            let heading = if quote_from_ai {
+                "Цитата из предыдущего ответа тьютора"
+            } else {
+                "Цитата"
+            };
+            format!(
+                "\n{heading}:\n> {}\n",
+                truncate_chars(q, 1_500).replace('\n', "\n> ")
+            )
+        }
+        None => String::new(),
+    };
+
+    let cleaned_msg = clean_user_message_for_prompt(user_message.trim());
+    format!(
+        "Контекст: Глобальный чат по всему курсу (все 40 вопросов и 22 билета).{quote_section}\n\
+         Сообщение студента:\n{cleaned_msg}\n\n\
+         Ответь по существу на русском языке в Markdown с опорой на конспекты в `data/tickets/sections/*.typ`. При проверке знаний обновляй оценки затронутых подвопросов через `subquestion_set_familiarity` (можно сразу по нескольким вопросам) и фиксируй ценные мнемоники/пробелы через `tutor_memory`."
+    )
+}
+
+pub fn build_global_recovery_prompt(
+    all_questions: &[QuestionWithSubs],
+    memories: &[TutorMemoryRow],
+    prior_messages: &[AcpMessageRow],
+    latest_user_message: &str,
+    latest_quote: Option<&str>,
+) -> String {
+    let catalog = build_global_course_catalog(all_questions);
+    let memory_section = build_global_memory_section(memories);
+
+    let relevant: Vec<&AcpMessageRow> = prior_messages
+        .iter()
+        .filter(|m| m.role == "user" || m.role == "assistant")
+        .collect();
+    let tail_start = relevant.len().saturating_sub(12);
+    let history_section = if relevant[tail_start..].is_empty() {
+        String::new()
+    } else {
+        let lines: Vec<String> = relevant[tail_start..]
+            .iter()
+            .map(|m| {
+                if m.role == "user" {
+                    let (q, body) = decode_user_message_with_quote(&m.content);
+                    let clean_body = clean_user_message_for_prompt(&body);
+                    match q {
+                        Some(quote) => format!(
+                            "**Студент** (цитата: «{}»):\n{}",
+                            truncate_chars(&quote, 400),
+                            truncate_chars(&clean_body, 1_500)
+                        ),
+                        None => format!("**Студент**:\n{}", truncate_chars(&clean_body, 1_500)),
+                    }
+                } else {
+                    format!("**Тьютор**:\n{}", truncate_chars(&m.content, 2_500))
+                }
+            })
+            .collect();
+        format!(
+            "\n\n## Предыдущая история этого глобального диалога (восстановлена после перезапуска сессии):\n{}",
+            lines.join("\n\n---\n\n")
+        )
+    };
+
+    let quote_section = match latest_quote.map(str::trim).filter(|q| !q.is_empty()) {
+        Some(q) => format!(
+            "\n\n## Цитата:\n> {}\n",
+            truncate_chars(q, 1_500).replace('\n', "\n> ")
+        ),
+        None => String::new(),
+    };
+
+    format!(
+        "Ты — понятный и системный экзаменационный тьютор по дисциплине «Проектирование информационных систем» (СГУ, экзамен Папшева). Отвечай на русском языке в формате Markdown.\n\
+         Ты работаешь в режиме **Глобального чата по всему курсу** (не привязан к одному вопросу). Сессия ACP была переподключена, поэтому ниже передан полный каталог курса, память и последние реплики диалога — продолжай естественно, не упоминай технические детали переподключения.\n\
+         Тебе доступны все конспекты курса в `data/tickets/sections/*.typ` (только чтение, файлы не изменяй).\
+         {catalog}{memory_section}{history_section}{quote_section}\n\n\
+         ## Новое сообщение студента:\n{}\n\n\
+         ## Инструкция:\nПродолжи глобальный диалог естественно, опираясь на конспекты курса и историю выше. При проверке знаний обновляй оценки подвопросов через `subquestion_set_familiarity`.",
         clean_user_message_for_prompt(latest_user_message.trim()),
     )
 }

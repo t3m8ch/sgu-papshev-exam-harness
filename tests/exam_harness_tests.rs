@@ -9,16 +9,17 @@ use serde_json::Value;
 
 use sgu_papshev_exam_harness::acp::client::{AcpConfig, AcpManager};
 use sgu_papshev_exam_harness::acp::prompts::{
-    TutorMode, UserMessageBlock, build_ask_prompt, build_recovery_prompt,
-    clean_user_message_for_prompt, decode_user_message_meta, decode_user_message_with_quote,
-    encode_user_message_with_quote, encode_user_message_with_quote_ref,
-    parse_user_message_blocks, render_user_message_html,
+    TutorMode, UserMessageBlock, build_ask_prompt, build_global_initial_prompt,
+    build_global_recovery_prompt, build_recovery_prompt, clean_user_message_for_prompt,
+    decode_user_message_meta, decode_user_message_with_quote, encode_user_message_with_quote,
+    encode_user_message_with_quote_ref, parse_user_message_blocks, render_user_message_html,
 };
 use sgu_papshev_exam_harness::acp::protocol::{
     AcpStatus, PromptImage, StreamEvent, build_permission_response,
     build_session_prompt_request_with_images, parse_config_catalog, parse_session_update,
 };
 use sgu_papshev_exam_harness::acp::turns::{TurnRegistry, TurnStatus, spawn_acp_turn};
+use sgu_papshev_exam_harness::db::models::GLOBAL_CHAT_QUESTION_ID;
 use sgu_papshev_exam_harness::db::{repo, seeder};
 use sgu_papshev_exam_harness::domain::coverage::{StudyPhase, compute_coverage};
 use sgu_papshev_exam_harness::domain::scheduler::{PaceRole, PhaseMode, build_schedule};
@@ -1649,6 +1650,172 @@ done
             .is_empty()
     );
     for fname in all_files {
+        app.get(&format!("/ai/uploads/{fname}"))
+            .await
+            .assert_status(404);
+    }
+}
+
+#[laravel::test(app = test_app)]
+async fn test_global_chat_tab_sessions_prompts_and_progress_sync(app: Application) {
+    use base64::Engine as _;
+    use laravel::http::client::Attachment;
+
+    const TINY_PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    let png_bytes = base64::engine::general_purpose::STANDARD
+        .decode(TINY_PNG_B64)
+        .unwrap();
+
+    // 1. Global prompt includes full 40-question catalog with subquestion familiarity and all memories
+    let mem = repo::create_tutor_memory(
+        "global",
+        None,
+        "bridge",
+        "Стандарты ГОСТ 34 и ГОСТ 19 учить вместе",
+    )
+    .await
+    .unwrap();
+    let all_questions = repo::list_questions_with_subs().await.unwrap();
+    let all_memories = repo::list_all_tutor_memories().await.unwrap();
+
+    let global_prompt =
+        build_global_initial_prompt("Давай выучим все стандарты разом", &all_questions, &all_memories);
+    assert!(global_prompt.contains("Глобального чата по всему курсу"));
+    assert!(global_prompt.contains("Полный каталог курса (40 вопросов, 22 билета"));
+    assert!(global_prompt.contains("6.3"));
+    assert!(global_prompt.contains("7.4"));
+    assert!(global_prompt.contains("subquestion_set_familiarity"));
+    assert!(global_prompt.contains(&format!("[#{} | global | bridge]", mem.id)));
+    assert!(global_prompt.contains("Давай выучим все стандарты разом"));
+
+    // 2. Navigation tab and /chat page render cleanly with quick-start cluster cards
+    app.get("/")
+        .await
+        .assert_ok()
+        .assert_see_html(r#"href="/chat""#);
+
+    app.get("/chat")
+        .await
+        .assert_ok()
+        .assert_see("Глобальный чат")
+        .assert_see("Все стандарты разом")
+        .assert_see("Сравнение паттернов")
+        .assert_see("Все диаграммы и нотации")
+        .assert_see("Сквозной квиз по пробелам")
+        .assert_see_html(r#"data-global-chat="1""#)
+        .assert_see_html(r#"id="global-chat-progress""#);
+
+    // 3. Starting a global chat with text + photo creates question_id=0 session and pushes URL
+    let started = app
+        .post("/chat/start")
+        .header("sec-fetch-site", "same-origin")
+        .attach(
+            "images[]",
+            Attachment::from_data(png_bytes.clone(), "standards.png").mime("image/png"),
+        )
+        .form(&[("message", "Разберём все стандарты из билетов 6 и 7")])
+        .await;
+    started
+        .assert_ok()
+        .assert_see("Разберём все стандарты из билетов 6 и 7")
+        .assert_see_html("/ai/uploads/")
+        .assert_see_html("standards.png")
+        .assert_see_html("data-acp-stream-url=");
+
+    let global_sessions = repo::list_global_acp_sessions().await.unwrap();
+    assert_eq!(global_sessions.len(), 1);
+    let sid = global_sessions[0].id.clone();
+    assert_eq!(global_sessions[0].question_id, GLOBAL_CHAT_QUESTION_ID);
+    assert_eq!(global_sessions[0].mode, TutorMode::Global.as_str());
+    assert_eq!(
+        started.header("hx-push-url"),
+        Some(format!("/chat?session={sid}").as_str())
+    );
+
+    // Global sessions must not leak into question-specific sessions and cannot be loaded under /questions/{id}
+    assert!(repo::list_acp_sessions_for_question(6).await.unwrap().is_empty());
+    app.get(&format!("/questions/6/ai/session/{sid}"))
+        .await
+        .assert_status(404);
+
+    // 4. Follow-up message on global session works via /ai/sessions/{sid}/messages
+    let ai_reply = repo::append_acp_message(&sid, "assistant", "Сводка по ГОСТ 34 и ГОСТ 19")
+        .await
+        .unwrap();
+    app.post(&format!("/ai/sessions/{sid}/messages"))
+        .header("sec-fetch-site", "same-origin")
+        .form(&[(
+            "message",
+            format!("> [ai#{}] Сводка по ГОСТ 34\nСравни 34.601 и 34.602", ai_reply.id).as_str(),
+        )])
+        .await
+        .assert_ok()
+        .assert_see("Сравни 34.601 и 34.602")
+        .assert_see_html(&format!(r#"onclick="jumpToAiMessage({})""#, ai_reply.id));
+
+    // Verify recovery prompt preserves global history
+    let history = repo::list_acp_messages(&sid).await.unwrap();
+    let recovery = build_global_recovery_prompt(
+        &all_questions,
+        &all_memories,
+        &history,
+        "А теперь проверь меня",
+        None,
+    );
+    assert!(recovery.contains("Сводка по ГОСТ 34 и ГОСТ 19"));
+    assert!(recovery.contains("А теперь проверь меня"));
+
+    // 5. Editing the first user message in global chat truncates subsequent turns and renders global panel
+    let first_user = history.iter().find(|m| m.role == "user").unwrap();
+    app.post(&format!("/ai/sessions/{sid}/messages/{}/edit", first_user.id))
+        .header("sec-fetch-site", "same-origin")
+        .form(&[("message", "Обновлённый запрос по всем стандартам")])
+        .await
+        .assert_ok()
+        .assert_see("Обновлённый запрос по всем стандартам")
+        .assert_see_html(r#"data-global-chat="1""#)
+        .assert_dont_see("Сравни 34.601 и 34.602");
+
+    // 6. Switching to /chat/new preserves the existing session in sidebar, and /chat/session/{sid} reloads it
+    app.get("/chat/new")
+        .await
+        .assert_ok()
+        .assert_see("Все стандарты разом")
+        .assert_see("Обновлённый запрос по всем стандартам");
+
+    app.get(&format!("/chat/session/{sid}"))
+        .await
+        .assert_ok()
+        .assert_see("Обновлённый запрос по всем стандартам")
+        .assert_see_html(r#"id="ai-reply-form""#);
+
+    // 7. Live progress-sync reflects cross-question familiarity updates (e.g., from MCP)
+    repo::update_subquestion_familiarity("6.3", 2).await.unwrap();
+    repo::update_subquestion_familiarity("7.4", 2).await.unwrap();
+    app.get("/chat/progress-sync")
+        .await
+        .assert_ok()
+        .assert_see_html(r#"id="global-chat-progress""#)
+        .assert_see_html(r#"hx-swap-oob="true""#)
+        .assert_see("Формальные стандарты")
+        .assert_see_html("66 из 168")
+        .assert_see_html("37 из 168");
+
+    // 8. Deleting the global session cleans up DB rows and uploaded files on disk
+    let uploaded_files = repo::list_acp_attachment_filenames_for_session(&sid)
+        .await
+        .unwrap();
+    assert_eq!(uploaded_files.len(), 1);
+
+    app.post(&format!("/chat/session/{sid}/delete"))
+        .header("sec-fetch-site", "same-origin")
+        .await
+        .assert_ok()
+        .assert_see("Все стандарты разом")
+        .assert_dont_see("Обновлённый запрос по всем стандартам");
+
+    assert!(repo::list_global_acp_sessions().await.unwrap().is_empty());
+    for fname in uploaded_files {
         app.get(&format!("/ai/uploads/{fname}"))
             .await
             .assert_status(404);

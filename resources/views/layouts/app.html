@@ -45,6 +45,9 @@
           <a href="/tickets" class="btn btn-sm text-sm font-medium {% if nav_active == 'tickets' %}btn-primary{% else %}btn-ghost{% endif %}">
             Билеты
           </a>
+          <a href="/chat" class="btn btn-sm text-sm font-medium {% if nav_active == 'chat' %}btn-primary{% else %}btn-ghost{% endif %}">
+            Чат
+          </a>
           <a href="/memory" class="btn btn-sm text-sm font-medium {% if nav_active == 'memory' %}btn-primary{% else %}btn-ghost{% endif %}">
             Память
           </a>
@@ -97,11 +100,12 @@
       <a href="/" class="btn btn-sm flex-1 {% if nav_active == 'dashboard' %}btn-primary{% else %}btn-ghost{% endif %}">Подготовка</a>
       <a href="/questions" class="btn btn-sm flex-1 {% if nav_active == 'catalog' %}btn-primary{% else %}btn-ghost{% endif %}">Каталог</a>
       <a href="/tickets" class="btn btn-sm flex-1 {% if nav_active == 'tickets' %}btn-primary{% else %}btn-ghost{% endif %}">Билеты</a>
+      <a href="/chat" class="btn btn-sm flex-1 {% if nav_active == 'chat' %}btn-primary{% else %}btn-ghost{% endif %}">Чат</a>
       <a href="/memory" class="btn btn-sm flex-1 {% if nav_active == 'memory' %}btn-primary{% else %}btn-ghost{% endif %}">Память</a>
     </div>
   </header>
 
-  <main class="mx-auto {% block container_class %}max-w-5xl{% endblock %} px-5 py-8 sm:px-8">
+  <main class="mx-auto {% block container_class %}max-w-5xl{% endblock %} {% block main_padding %}px-5 py-8 sm:px-8{% endblock %}">
     {% block content %}{% endblock %}
   </main>
 
@@ -192,11 +196,30 @@
     function syncQuestionProgress() {
       const panel = document.getElementById("ai-panel");
       if (!panel || typeof htmx === "undefined") return;
+      if (panel.getAttribute("data-global-chat") === "1") {
+        htmx.ajax("GET", "/chat/progress-sync", {
+          swap: "none",
+        });
+        return;
+      }
       const qid = panel.getAttribute("data-question-id");
       if (!qid) return;
       htmx.ajax("GET", "/questions/" + encodeURIComponent(qid) + "/progress-sync", {
         swap: "none",
       });
+    }
+
+    function toggleGlobalSidebar(force) {
+      const sb = document.getElementById("global-chat-sidebar");
+      if (!sb) return;
+      if (typeof force === "boolean") {
+        sb.classList.toggle("hidden", !force);
+        sb.classList.toggle("flex", force);
+      } else {
+        const opening = sb.classList.contains("hidden");
+        sb.classList.toggle("hidden", !opening);
+        sb.classList.toggle("flex", opening);
+      }
     }
 
     function syncComposerStopBar() {
@@ -1150,6 +1173,11 @@
       initChatTextareas();
       initAiPhotoUpload();
       syncComposerStopBar();
+      const globalPanel = document.querySelector('#ai-panel[data-global-chat="1"]');
+      if (globalPanel) {
+        const log = document.getElementById("ai-chat-log");
+        if (log) scrollChatToBottom(log);
+      }
     });
     document.body.addEventListener("htmx:beforeSwap", (ev) => {
       const target = ev.detail && ev.detail.target;
@@ -1157,6 +1185,8 @@
       if (target.id === "ai-chat-log" || target.id === "ai-panel") {
         const log = document.getElementById("ai-chat-log");
         pendingChatAutoScroll = isNearBottom(log);
+      } else if (target.id === "global-chat-shell") {
+        pendingChatAutoScroll = true;
       }
     });
     document.body.addEventListener("htmx:afterSwap", (ev) => {
@@ -1164,7 +1194,7 @@
       highlightCodeBlocks(ev.target);
       syncComposerStopBar();
       const swappedId = (ev.detail && ev.detail.target && ev.detail.target.id) || (ev.target && ev.target.id);
-      if (swappedId === "ai-panel") {
+      if (swappedId === "ai-panel" || swappedId === "global-chat-shell") {
         clearAiPhotos();
       }
       if (pendingChatAutoScroll) {

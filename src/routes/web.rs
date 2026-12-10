@@ -19,6 +19,14 @@ pub fn routes(route: &mut Router) {
     route.get("/tickets", tickets::index);
     route.get("/tickets/random", tickets::random_ticket);
 
+    // Global cross-course AI chat
+    route.get("/chat", ai::global_chat_index);
+    route.get("/chat/new", ai::global_chat_new);
+    route.get("/chat/session/{session_id}", ai::global_chat_load);
+    route.post("/chat/start", ai::global_chat_start);
+    route.post("/chat/session/{session_id}/delete", ai::global_chat_delete);
+    route.get("/chat/progress-sync", ai::global_chat_progress_sync);
+
     // Persistent tutor memory management
     route.get("/memory", memory::index);
     route.post("/memory", memory::store);

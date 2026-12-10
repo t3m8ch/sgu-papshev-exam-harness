@@ -2,24 +2,28 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use base64::Engine as _;
-use laravel::http::UploadedFile;
+use laravel::http::{Response, UploadedFile};
 use laravel::http::sse::EventStream;
 use laravel::prelude::*;
 use laravel::routing::Params;
 use laravel::validation::ValidationError;
-use laravel::view::View;
+use laravel::view::{Html, View};
 use uuid::Uuid;
 
 use crate::acp::client::AcpManager;
 use crate::acp::prompts::{
     TutorMode, build_ask_followup_prompt, build_ask_prompt, build_followup_prompt,
+    build_global_followup_prompt, build_global_initial_prompt, build_global_recovery_prompt,
     build_initial_prompt, build_recovery_prompt, decode_user_message_meta,
     encode_user_message_with_quote, encode_user_message_with_quote_ref,
 };
 use crate::acp::protocol::{AcpConfigCatalog, AcpSelectOption, AcpStatus, PromptImage};
 use crate::acp::turns::{TurnRegistry, spawn_acp_turn, sse_for_turn};
-use crate::db::models::{AcpMessageAttachmentRow, AcpSessionRow};
+use crate::db::models::{
+    AcpMessageAttachmentRow, AcpSessionRow, GLOBAL_CHAT_QUESTION_ID, QuestionWithSubs,
+};
 use crate::db::repo;
+use crate::domain::coverage::compute_coverage;
 use crate::domain::typst_render::extract_question_notes_text;
 use crate::http::handlers::questions::{
     RenderedAiMessage, load_rendered_ai_messages, render_ai_message,
@@ -57,6 +61,27 @@ pub struct SendMessageInput {
 #[laravel::input]
 pub struct EditMessageInput {
     pub message: Option<String>,
+}
+
+#[laravel::query]
+pub struct GlobalChatQuery {
+    pub session: Option<String>,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct GlobalStartInput {
+    pub message: Option<String>,
+    #[serde(default)]
+    pub images: Vec<UploadedFile>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct GlobalChatStarter {
+    pub title: String,
+    pub subtitle: String,
+    pub badge: String,
+    pub prompt: String,
 }
 
 struct PreparedUpload {
@@ -215,6 +240,69 @@ fn default_photo_prompt(count: usize) -> String {
     } else {
         "Посмотри прикреплённое изображение и помоги по нему в контексте этого билета.".to_string()
     }
+}
+
+fn default_global_photo_prompt(count: usize) -> String {
+    if count > 1 {
+        "Посмотри прикреплённые изображения и помоги разобраться с ними в контексте курса.".to_string()
+    } else {
+        "Посмотри прикреплённое изображение и помоги разобраться с ним в контексте курса.".to_string()
+    }
+}
+
+fn build_global_starters(all_questions: &[QuestionWithSubs]) -> Vec<GlobalChatStarter> {
+    let cluster_starter = |question_type: &str, title: &str, prompt_body: &str| {
+        let qs: Vec<&QuestionWithSubs> = all_questions
+            .iter()
+            .filter(|q| q.question_type == question_type)
+            .collect();
+        let q_ids = qs
+            .iter()
+            .map(|q| format!("№{}", q.id))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let total_subs: usize = qs.iter().map(|q| q.total_subs).sum();
+        let deep_subs: usize = qs.iter().map(|q| q.deep_count).sum();
+        let remaining = total_subs.saturating_sub(deep_subs);
+
+        GlobalChatStarter {
+            title: title.to_string(),
+            subtitle: format!("Вопросы {q_ids}"),
+            badge: format!("до глубокого: {remaining} из {total_subs}"),
+            prompt: format!("{prompt_body} (вопросы {q_ids})."),
+        }
+    };
+
+    let total_subs: usize = all_questions.iter().map(|q| q.total_subs).sum();
+    let unknown_subs: usize = all_questions.iter().map(|q| q.unknown_count()).sum();
+    let non_deep_subs: usize = all_questions
+        .iter()
+        .map(|q| q.total_subs.saturating_sub(q.deep_count))
+        .sum();
+
+    vec![
+        cluster_starter(
+            "формальные стандарты",
+            "Все стандарты разом",
+            "Давай системно заучим сразу все стандарты курса, чтобы покрыть несколько билетов за один заход: сначала покажи общую карту пересечений и различий между ними, а потом пойдём по шагам с короткой проверкой и обновлением оценок подвопросов",
+        ),
+        cluster_starter(
+            "паттерны",
+            "Сравнение паттернов",
+            "Давай разберём и сравним паттерны проектирования из курса, чтобы не путать похожие. Покажи сначала карту моих пробелов среди паттернов и предложи порядок разбора",
+        ),
+        cluster_starter(
+            "диаграммы",
+            "Все диаграммы и нотации",
+            "Давай соберём в единую схему все диаграммы и модели курса (IDEF0, DFD, ER, UML и др.): чем они отличаются, где пересекаются в билетах и какие подвопросы мне лучше закрыть в первую очередь",
+        ),
+        GlobalChatStarter {
+            title: "Сквозной квиз по пробелам".to_string(),
+            subtitle: format!("Не знакомо: {unknown_subs}, не глубоко: {non_deep_subs} из {total_subs}"),
+            badge: "Активная проверка".to_string(),
+            prompt: "Проведи сквозной экзаменационный квиз по моим слабым подвопросам (уровень 0 и 1) из разных билетов. Задавай по одному вопросу за раз, а после моего ответа оценивай и сразу обновляй изученность подвопросов через subquestion_set_familiarity.".to_string(),
+        },
+    ]
 }
 
 #[laravel::input]
@@ -606,7 +694,10 @@ pub async fn load_session(
         .await?
         .or_abort(404)?;
     let sessions = repo::list_acp_session_summaries_for_question(question_id).await?;
-    let active_session = repo::get_acp_session(&session_id).await?.or_abort(404)?;
+    let active_session = repo::get_acp_session(&session_id)
+        .await?
+        .filter(|s| s.question_id == question_id)
+        .or_abort(404)?;
     let ai_messages = load_rendered_ai_messages(&active_session.id).await?;
     let acp_config = build_cached_acp_config_view(&acp).await;
 
@@ -705,9 +796,16 @@ pub async fn send_message(
         .filter(|&id| id > 0);
 
     let session = repo::get_acp_session(&session_id).await?.or_abort(404)?;
-    let question = repo::get_question_with_subs(session.question_id)
-        .await?
-        .or_abort(404)?;
+    let is_global = session.question_id == GLOBAL_CHAT_QUESTION_ID;
+    let question = if is_global {
+        None
+    } else {
+        Some(
+            repo::get_question_with_subs(session.question_id)
+                .await?
+                .or_abort(404)?,
+        )
+    };
 
     let base_path = laravel::config().app.base_path.clone();
     let prepared_uploads = persist_uploaded_images(&input.images, &base_path).await?;
@@ -719,7 +817,12 @@ pub async fn send_message(
     let (display_msg, prompt_msg) = match message_clean {
         Some(m) => (m.to_string(), m.to_string()),
         None if !prepared_uploads.is_empty() => {
-            (String::new(), default_photo_prompt(prepared_uploads.len()))
+            let fallback = if is_global {
+                default_global_photo_prompt(prepared_uploads.len())
+            } else {
+                default_photo_prompt(prepared_uploads.len())
+            };
+            (String::new(), fallback)
         }
         None => return Err(laravel::abort(422)),
     };
@@ -732,35 +835,52 @@ pub async fn send_message(
     let mode = TutorMode::from_param(&session.mode);
     let quote_from_ai = quote_msg_id.is_some();
 
-    let target_sub = session
-        .subquestion_id
-        .as_deref()
-        .and_then(|sid| question.subquestions.iter().find(|s| s.id == sid));
     let all_questions = repo::list_questions_with_subs().await?;
-    let memories = repo::list_relevant_memories_for_question(question.id).await?;
-    let notes_text =
-        extract_question_notes_text(&question.title, &question.source_files, &base_path);
-    let rebuilt = build_recovery_prompt(
-        &question,
-        target_sub,
-        mode,
-        &notes_text,
-        &all_questions,
-        &memories,
-        &prior_messages,
-        &prompt_msg,
-        quote_clean,
-    );
+    let (prompt_text, recovery_prompt) = if let Some(ref question) = question {
+        let target_sub = session
+            .subquestion_id
+            .as_deref()
+            .and_then(|sid| question.subquestions.iter().find(|s| s.id == sid));
+        let memories = repo::list_relevant_memories_for_question(question.id).await?;
+        let notes_text =
+            extract_question_notes_text(&question.title, &question.source_files, &base_path);
+        let rebuilt = build_recovery_prompt(
+            question,
+            target_sub,
+            mode,
+            &notes_text,
+            &all_questions,
+            &memories,
+            &prior_messages,
+            &prompt_msg,
+            quote_clean,
+        );
 
-    let (prompt_text, recovery_prompt) = if session.acp_session_id.is_some() {
-        let followup = if mode == TutorMode::Ask {
-            build_ask_followup_prompt(&question, &prompt_msg, quote_clean, quote_from_ai)
+        if session.acp_session_id.is_some() {
+            let followup = if mode == TutorMode::Ask {
+                build_ask_followup_prompt(question, &prompt_msg, quote_clean, quote_from_ai)
+            } else {
+                build_followup_prompt(question, &prompt_msg, quote_clean, quote_from_ai, mode)
+            };
+            (followup, Some(rebuilt))
         } else {
-            build_followup_prompt(&question, &prompt_msg, quote_clean, quote_from_ai, mode)
-        };
-        (followup, Some(rebuilt))
+            (rebuilt, None)
+        }
     } else {
-        (rebuilt, None)
+        let memories = repo::list_all_tutor_memories().await?;
+        let rebuilt = build_global_recovery_prompt(
+            &all_questions,
+            &memories,
+            &prior_messages,
+            &prompt_msg,
+            quote_clean,
+        );
+        if session.acp_session_id.is_some() {
+            let followup = build_global_followup_prompt(&prompt_msg, quote_clean, quote_from_ai);
+            (followup, Some(rebuilt))
+        } else {
+            (rebuilt, None)
+        }
     };
 
     let turn_id = Uuid::new_v4().to_string();
@@ -773,7 +893,7 @@ pub async fn send_message(
         prompt_text,
         prompt_images,
         recovery_prompt,
-        question.id,
+        session.question_id,
         false,
     );
 
@@ -802,15 +922,27 @@ pub async fn edit_message(
         .map(str::to_string);
 
     let session = repo::get_acp_session(&session_id).await?.or_abort(404)?;
-    let question = repo::get_question_with_subs(session.question_id)
-        .await?
-        .or_abort(404)?;
+    let is_global = session.question_id == GLOBAL_CHAT_QUESTION_ID;
+    let question = if is_global {
+        None
+    } else {
+        Some(
+            repo::get_question_with_subs(session.question_id)
+                .await?
+                .or_abort(404)?,
+        )
+    };
 
     let existing_attachments = repo::list_acp_attachments_for_message(message_id).await?;
     let (display_text, prompt_text_body) = match new_text_clean {
         Some(t) => (t.clone(), t),
         None if !existing_attachments.is_empty() => {
-            (String::new(), default_photo_prompt(existing_attachments.len()))
+            let fallback = if is_global {
+                default_global_photo_prompt(existing_attachments.len())
+            } else {
+                default_photo_prompt(existing_attachments.len())
+            };
+            (String::new(), fallback)
         }
         None => return Err(laravel::abort(422)),
     };
@@ -851,27 +983,38 @@ pub async fn edit_message(
     let prompt_images =
         load_prompt_images_from_attachments(&existing_attachments, &base_path).await;
 
-    let mode = TutorMode::from_param(&session.mode);
-    let target_sub = session
-        .subquestion_id
-        .as_deref()
-        .and_then(|sid| question.subquestions.iter().find(|s| s.id == sid));
     let all_questions = repo::list_questions_with_subs().await?;
-    let memories = repo::list_relevant_memories_for_question(question.id).await?;
-    let notes_text =
-        extract_question_notes_text(&question.title, &question.source_files, &base_path);
+    let prompt_text = if let Some(ref question) = question {
+        let mode = TutorMode::from_param(&session.mode);
+        let target_sub = session
+            .subquestion_id
+            .as_deref()
+            .and_then(|sid| question.subquestions.iter().find(|s| s.id == sid));
+        let memories = repo::list_relevant_memories_for_question(question.id).await?;
+        let notes_text =
+            extract_question_notes_text(&question.title, &question.source_files, &base_path);
 
-    let prompt_text = build_recovery_prompt(
-        &question,
-        target_sub,
-        mode,
-        &notes_text,
-        &all_questions,
-        &memories,
-        &prior_messages,
-        &prompt_text_body,
-        orig_quote,
-    );
+        build_recovery_prompt(
+            question,
+            target_sub,
+            mode,
+            &notes_text,
+            &all_questions,
+            &memories,
+            &prior_messages,
+            &prompt_text_body,
+            orig_quote,
+        )
+    } else {
+        let memories = repo::list_all_tutor_memories().await?;
+        build_global_recovery_prompt(
+            &all_questions,
+            &memories,
+            &prior_messages,
+            &prompt_text_body,
+            orig_quote,
+        )
+    };
 
     let acp_config = build_cached_acp_config_view(&acp).await;
     let turn_id = Uuid::new_v4().to_string();
@@ -884,26 +1027,267 @@ pub async fn edit_message(
         prompt_text,
         prompt_images,
         None,
-        question.id,
+        session.question_id,
         false,
     );
 
     let updated_session = repo::get_acp_session(&session.id).await?.or_abort(404)?;
-    let sessions = repo::list_acp_session_summaries_for_question(question.id).await?;
     let ai_messages = load_rendered_ai_messages(&session.id).await?;
 
+    if let Some(question) = question {
+        let sessions = repo::list_acp_session_summaries_for_question(question.id).await?;
+        Ok(view(
+            "partials.ai_panel",
+            data! {
+                question,
+                sessions,
+                active_session => Some(updated_session),
+                ai_messages,
+                active_turn_id => Some(turn_id),
+                selected_sub => session.subquestion_id.as_deref().unwrap_or(""),
+                acp_config,
+            },
+        ))
+    } else {
+        let starters = build_global_starters(&all_questions);
+        let sessions = repo::list_global_acp_session_summaries().await?;
+        Ok(view(
+            "partials.global_chat_panel",
+            data! {
+                starters,
+                sessions,
+                active_session => Some(updated_session),
+                ai_messages,
+                active_turn_id => Some(turn_id),
+                acp_config,
+            },
+        ))
+    }
+}
+
+pub async fn global_chat_index(
+    Query(query): Query<GlobalChatQuery>,
+    acp: Inject<AcpManager>,
+) -> laravel::Result<View> {
+    let all_questions = repo::list_questions_with_subs().await?;
+    let coverage = compute_coverage(&all_questions);
+    let starters = build_global_starters(&all_questions);
+
+    let raw_sessions = repo::list_global_acp_sessions().await?;
+    let active_session = match query.session.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(sid) => raw_sessions.iter().find(|s| s.id == sid).cloned(),
+        None => raw_sessions.first().cloned(),
+    };
+    let sessions = repo::list_global_acp_session_summaries().await?;
+    let ai_messages = match active_session {
+        Some(ref sess) => load_rendered_ai_messages(&sess.id).await?,
+        None => Vec::new(),
+    };
+    let acp_config = build_cached_acp_config_view(&acp).await;
+
     Ok(view(
-        "partials.ai_panel",
+        "chat.index",
         data! {
-            question,
+            nav_active => "chat",
+            coverage,
+            starters,
             sessions,
-            active_session => Some(updated_session),
+            active_session,
             ai_messages,
-            active_turn_id => Some(turn_id),
-            selected_sub => session.subquestion_id.as_deref().unwrap_or(""),
+            active_turn_id => Option::<String>::None,
             acp_config,
+            oob => false,
         },
     ))
+}
+
+pub async fn global_chat_new(acp: Inject<AcpManager>) -> laravel::Result<View> {
+    let all_questions = repo::list_questions_with_subs().await?;
+    let coverage = compute_coverage(&all_questions);
+    let starters = build_global_starters(&all_questions);
+    let sessions = repo::list_global_acp_session_summaries().await?;
+    let acp_config = build_cached_acp_config_view(&acp).await;
+
+    Ok(view(
+        "partials.global_chat_shell",
+        data! {
+            coverage,
+            starters,
+            sessions,
+            active_session => Option::<AcpSessionRow>::None,
+            ai_messages => Vec::<RenderedAiMessage>::new(),
+            active_turn_id => Option::<String>::None,
+            acp_config,
+            oob => false,
+        },
+    ))
+}
+
+pub async fn global_chat_load(
+    Params(session_id): Params<String>,
+    acp: Inject<AcpManager>,
+) -> laravel::Result<View> {
+    let active_session = repo::get_acp_session(&session_id)
+        .await?
+        .filter(|s| s.question_id == GLOBAL_CHAT_QUESTION_ID)
+        .or_abort(404)?;
+
+    let all_questions = repo::list_questions_with_subs().await?;
+    let coverage = compute_coverage(&all_questions);
+    let starters = build_global_starters(&all_questions);
+    let sessions = repo::list_global_acp_session_summaries().await?;
+    let ai_messages = load_rendered_ai_messages(&active_session.id).await?;
+    let acp_config = build_cached_acp_config_view(&acp).await;
+
+    Ok(view(
+        "partials.global_chat_shell",
+        data! {
+            coverage,
+            starters,
+            sessions,
+            active_session => Some(active_session),
+            ai_messages,
+            active_turn_id => Option::<String>::None,
+            acp_config,
+            oob => false,
+        },
+    ))
+}
+
+pub async fn global_chat_start(
+    acp: Inject<AcpManager>,
+    turns: Inject<TurnRegistry>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let input: GlobalStartInput = validate_input(&request).await?;
+    let message_clean = input
+        .message
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let base_path = laravel::config().app.base_path.clone();
+    let prepared_uploads = persist_uploaded_images(&input.images, &base_path).await?;
+    let prompt_images: Vec<PromptImage> = prepared_uploads
+        .iter()
+        .map(|u| u.prompt_image.clone())
+        .collect();
+
+    let (display_msg, prompt_msg) = match message_clean {
+        Some(m) => (m.to_string(), m.to_string()),
+        None if !prepared_uploads.is_empty() => {
+            (String::new(), default_global_photo_prompt(prepared_uploads.len()))
+        }
+        None => return Err(laravel::abort(422)),
+    };
+
+    let all_questions = repo::list_questions_with_subs().await?;
+    let coverage = compute_coverage(&all_questions);
+    let starters = build_global_starters(&all_questions);
+    let memories = repo::list_all_tutor_memories().await?;
+    let full_prompt = build_global_initial_prompt(&prompt_msg, &all_questions, &memories);
+
+    let local_session_id = Uuid::new_v4().to_string();
+    let session = repo::create_acp_session(
+        &local_session_id,
+        GLOBAL_CHAT_QUESTION_ID,
+        None,
+        TutorMode::Global.as_str(),
+        None,
+    )
+    .await?;
+
+    let saved_msg = repo::append_acp_message(&session.id, "user", &display_msg).await?;
+    save_attachments_for_message(saved_msg.id, &prepared_uploads).await?;
+
+    let acp_config = build_cached_acp_config_view(&acp).await;
+    let turn_id = Uuid::new_v4().to_string();
+    spawn_acp_turn(
+        Arc::from(acp),
+        Arc::from(turns),
+        turn_id.clone(),
+        session.id.clone(),
+        None,
+        full_prompt,
+        prompt_images,
+        None,
+        GLOBAL_CHAT_QUESTION_ID,
+        false,
+    );
+
+    let sessions = repo::list_global_acp_session_summaries().await?;
+    let ai_messages = load_rendered_ai_messages(&session.id).await?;
+    let push_url = format!("/chat?session={}", session.id);
+
+    let html = view(
+        "partials.global_chat_shell",
+        data! {
+            coverage,
+            starters,
+            sessions,
+            active_session => Some(session),
+            ai_messages,
+            active_turn_id => Some(turn_id),
+            acp_config,
+            oob => false,
+        },
+    )
+    .render()?;
+
+    Ok(Response::new(html).with_header("HX-Push-Url", &push_url))
+}
+
+pub async fn global_chat_delete(
+    Params(session_id): Params<String>,
+    acp: Inject<AcpManager>,
+    turns: Inject<TurnRegistry>,
+) -> laravel::Result<View> {
+    for active_acp_sid in turns.cancel_session_turns(&session_id) {
+        acp.cancel_session(&active_acp_sid).await;
+    }
+
+    let upload_files = repo::list_acp_attachment_filenames_for_session(&session_id).await?;
+    let deleted = repo::delete_global_acp_session(&session_id).await?;
+    if deleted {
+        let base_path = laravel::config().app.base_path.clone();
+        remove_upload_files(&upload_files, &base_path).await;
+    }
+
+    let all_questions = repo::list_questions_with_subs().await?;
+    let coverage = compute_coverage(&all_questions);
+    let starters = build_global_starters(&all_questions);
+    let sessions = repo::list_global_acp_session_summaries().await?;
+    let acp_config = build_cached_acp_config_view(&acp).await;
+
+    Ok(view(
+        "partials.global_chat_shell",
+        data! {
+            coverage,
+            starters,
+            sessions,
+            active_session => Option::<AcpSessionRow>::None,
+            ai_messages => Vec::<RenderedAiMessage>::new(),
+            active_turn_id => Option::<String>::None,
+            acp_config,
+            oob => false,
+        },
+    ))
+}
+
+pub async fn global_chat_progress_sync() -> laravel::Result<Html> {
+    let all_questions = repo::list_questions_with_subs().await?;
+    let coverage = compute_coverage(&all_questions);
+
+    let html = view(
+        "partials.global_chat_progress",
+        data! {
+            coverage => &coverage,
+            oob => true,
+        },
+    )
+    .render()?;
+
+    Ok(html)
 }
 
 pub async fn uploaded_image(Params(filename): Params<String>) -> laravel::Result<laravel::http::File> {

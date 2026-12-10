@@ -3,6 +3,9 @@ use serde::{Deserialize, Serialize};
 
 pub const TOTAL_TICKETS: usize = 22;
 
+/// Sentinel `question_id` stored in `acp_sessions` for global cross-course chats.
+pub const GLOBAL_CHAT_QUESTION_ID: i64 = 0;
+
 /// Canonical order of the 5 question types (matches `data/familiarity.json`).
 pub const QUESTION_TYPES: [&str; 5] = [
     "паттерны",
