@@ -41,13 +41,26 @@ async fn test_baseline_seed_and_coverage_matches_familiarity_json() {
     assert_eq!(questions.len(), 40);
 
     let total_subs: usize = questions.iter().map(|q| q.total_subs).sum();
-    assert_eq!(total_subs, 165);
+    assert_eq!(total_subs, 168);
+
+    let q7 = questions.iter().find(|q| q.id == 7).unwrap();
+    let q7_titles: Vec<&str> = q7.subquestions.iter().map(|s| s.title.as_str()).collect();
+    assert_eq!(
+        q7_titles,
+        vec![
+            "Определение технического задания",
+            "Что техническое задание фиксирует",
+            "Какими должны быть требования",
+            "Стандарты",
+            "Основные 9 разделов ТЗ по ГОСТ 34.602-89 и их краткое содержание",
+        ]
+    );
 
     let cov = compute_coverage(&questions);
-    assert_eq!(cov.overall.total, 165);
+    assert_eq!(cov.overall.total, 168);
     assert_eq!(cov.overall.surf_count, 64);
     assert_eq!(cov.overall.deep_count, 35);
-    assert_eq!(cov.overall.surf_pct, 39);
+    assert_eq!(cov.overall.surf_pct, 38);
     assert_eq!(cov.overall.deep_pct, 21);
     assert_eq!(cov.active_phase, StudyPhase::Surface);
 
@@ -1174,7 +1187,7 @@ async fn test_http_routes_and_htmx_familiarity_update(app: Application) {
     app.get("/export/familiarity.json")
         .await
         .assert_ok()
-        .assert_json_path("coverage.total_subquestions", 165)
+        .assert_json_path("coverage.total_subquestions", 168)
         .assert_json_path("coverage.surf", 64)
         .assert_json_path("coverage.deep", 35);
 
@@ -1185,8 +1198,8 @@ async fn test_http_routes_and_htmx_familiarity_update(app: Application) {
         .await
         .assert_ok()
         .assert_see_html(r#"hx-swap-oob="true""#)
-        .assert_see("(65/165)")
-        .assert_see("(36/165)");
+        .assert_see("(65/168)")
+        .assert_see("(36/168)");
 
     let q1 = repo::get_question_with_subs(1).await.unwrap().unwrap();
     assert_eq!(q1.subquestions[0].familiarity, 2);

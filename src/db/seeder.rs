@@ -74,6 +74,8 @@ pub async fn ensure_schema_and_seed(data_dir: &Path) -> laravel::Result<()> {
 
     if count == 0 {
         seed_from_data_dir(data_dir).await?;
+    } else {
+        sync_catalog_from_data_dir(data_dir).await?;
     }
 
     Ok(())
@@ -208,6 +210,80 @@ fn load_seed_files(data_dir: &Path) -> laravel::Result<(QuestionsFile, Familiari
         .with_context(|| format!("failed to parse `{}`", f_path.display()))?;
 
     Ok((questions, familiarity))
+}
+
+/// Synchronizes question/subquestion structure and titles from `data/questions.json`
+/// into an already-seeded SQLite database while preserving existing familiarity progress.
+pub async fn sync_catalog_from_data_dir(data_dir: &Path) -> laravel::Result<()> {
+    let (questions_file, familiarity_file) = load_seed_files(data_dir)?;
+
+    db::transaction(async move |tx| {
+        let mut global_order: i64 = 0;
+
+        for q in &questions_file.questions {
+            let id = q.id;
+            let section = q.section.as_str();
+            let title = q.title.as_str();
+            let question_type = q.question_type.as_str();
+            let volume = q.volume.as_str();
+            let grind = q.grind.as_str();
+            let tickets_json = serde_json::to_string(&q.tickets)?;
+            let ticket_count = q.tickets.len() as i64;
+            let structure_deducible = q.structure_deducible;
+            let source_files_json = serde_json::to_string(&q.source_files)?;
+
+            db::query!(
+                tx,
+                "INSERT INTO questions
+                 (id, section, title, question_type, volume, grind, tickets_json, ticket_count, structure_deducible, source_files_json)
+                 VALUES ({id}, {section}, {title}, {question_type}, {volume}, {grind}, {tickets_json}, {ticket_count}, {structure_deducible}, {source_files_json})
+                 ON CONFLICT(id) DO UPDATE SET
+                   section = {section},
+                   title = {title},
+                   question_type = {question_type},
+                   volume = {volume},
+                   grind = {grind},
+                   tickets_json = {tickets_json},
+                   ticket_count = {ticket_count},
+                   structure_deducible = {structure_deducible},
+                   source_files_json = {source_files_json}"
+            )
+            .insert()
+            .await?;
+
+            for (idx, sub) in q.subquestions.iter().enumerate() {
+                let sub_id = sub.id.as_str();
+                let sort_order = idx as i64;
+                let sub_title = sub.title.as_str();
+                let is_structure = sub.is_structure;
+                let familiarity = familiarity_file
+                    .subquestions
+                    .get(&sub.id)
+                    .map(|e| e.level.clamp(0, 2))
+                    .unwrap_or(0);
+
+                db::query!(
+                    tx,
+                    "INSERT INTO subquestions
+                     (id, question_id, sort_order, global_order, title, is_structure, familiarity, study_count, last_studied_at)
+                     VALUES ({sub_id}, {id}, {sort_order}, {global_order}, {sub_title}, {is_structure}, {familiarity}, 0, NULL)
+                     ON CONFLICT(id) DO UPDATE SET
+                       question_id = {id},
+                       sort_order = {sort_order},
+                       global_order = {global_order},
+                       title = {sub_title},
+                       is_structure = {is_structure}"
+                )
+                .insert()
+                .await?;
+
+                global_order += 1;
+            }
+        }
+
+        Ok(())
+    })
+    .await
 }
 
 pub async fn seed_from_data_dir(data_dir: &Path) -> laravel::Result<()> {
