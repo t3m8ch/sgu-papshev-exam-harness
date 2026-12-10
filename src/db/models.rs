@@ -169,3 +169,26 @@ pub struct AcpMessageRow {
     pub content: String,
     pub created_at: String,
 }
+
+pub const MEMORY_CATEGORIES: [&str; 4] = ["mnemonic", "weak_spot", "preference", "bridge"];
+
+pub fn memory_category_label(category: &str) -> &'static str {
+    match category {
+        "mnemonic" => "Мнемоника",
+        "weak_spot" => "Пробел",
+        "preference" => "Стиль обучения",
+        "bridge" => "Связка",
+        _ => "Заметка",
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct TutorMemoryRow {
+    pub id: i64,
+    pub scope: String,
+    pub question_id: Option<i64>,
+    pub category: String,
+    pub content: String,
+    pub created_at: String,
+    pub updated_at: String,
+}

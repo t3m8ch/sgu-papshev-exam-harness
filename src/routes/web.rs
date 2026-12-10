@@ -1,6 +1,6 @@
 use laravel::prelude::*;
 
-use crate::http::handlers::{ai, dashboard, questions, settings, tickets};
+use crate::http::handlers::{ai, dashboard, memory, questions, settings, tickets};
 
 pub fn routes(route: &mut Router) {
     // Dashboard & smart queue
@@ -17,6 +17,12 @@ pub fn routes(route: &mut Router) {
     // 22 Exam tickets & random ticket picker
     route.get("/tickets", tickets::index);
     route.get("/tickets/random", tickets::random_ticket);
+
+    // Persistent tutor memory management
+    route.get("/memory", memory::index);
+    route.post("/memory", memory::store);
+    route.post("/memory/{id}/update", memory::update);
+    route.post("/memory/{id}/delete", memory::destroy);
 
     // ACP Antigravity integration & SSE streaming
     route.get("/acp/status", ai::status);

@@ -11,9 +11,9 @@ use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, mpsc, oneshot};
 
 use crate::acp::protocol::{
-    AcpConfigCatalog, AcpStatus, StreamEvent, build_initialize_request, build_permission_response,
-    build_session_cancel_notification, build_session_close_request, build_session_load_request,
-    build_session_new_request, build_session_prompt_request,
+    AcpConfigCatalog, AcpStatus, McpServerConfig, StreamEvent, build_initialize_request,
+    build_permission_response, build_session_cancel_notification, build_session_close_request,
+    build_session_load_request, build_session_new_request, build_session_prompt_request,
     build_session_set_config_option_request, parse_config_catalog, parse_session_update,
 };
 
@@ -22,10 +22,11 @@ pub struct AcpConfig {
     pub command: String,
     pub args: Vec<String>,
     pub cwd: PathBuf,
+    pub mcp_server: Option<McpServerConfig>,
 }
 
 impl AcpConfig {
-    pub fn from_env(cwd: PathBuf) -> Self {
+    pub fn from_env(cwd: PathBuf, mcp_server: Option<McpServerConfig>) -> Self {
         let command = std::env::var("ACP_COMMAND")
             .ok()
             .filter(|s| !s.trim().is_empty())
@@ -35,7 +36,12 @@ impl AcpConfig {
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| "acp".to_string());
         let args = args_str.split_whitespace().map(str::to_string).collect();
-        Self { command, args, cwd }
+        Self {
+            command,
+            args,
+            cwd,
+            mcp_server,
+        }
     }
 }
 
@@ -105,8 +111,8 @@ impl std::fmt::Debug for AcpManager {
 }
 
 impl AcpManager {
-    pub fn from_env(cwd: PathBuf) -> Self {
-        Self::new(AcpConfig::from_env(cwd))
+    pub fn from_env(cwd: PathBuf, mcp_server: Option<McpServerConfig>) -> Self {
+        Self::new(AcpConfig::from_env(cwd, mcp_server))
     }
 
     pub fn new(config: AcpConfig) -> Self {
@@ -143,7 +149,7 @@ impl AcpManager {
         let cwd = self.config.cwd.to_string_lossy().to_string();
         let res = proc
             .request(
-                |id| build_session_new_request(id, &cwd),
+                |id| build_session_new_request(id, &cwd, None),
                 Duration::from_secs(20),
             )
             .await?;
@@ -361,9 +367,10 @@ impl AcpManager {
     pub async fn create_session(&self) -> Result<String, String> {
         let proc = self.ensure_connected().await?;
         let cwd = self.config.cwd.to_string_lossy().to_string();
+        let mcp = self.config.mcp_server.as_ref();
         let res = proc
             .request(
-                |id| build_session_new_request(id, &cwd),
+                |id| build_session_new_request(id, &cwd, mcp),
                 Duration::from_secs(20),
             )
             .await?;
@@ -492,8 +499,9 @@ impl AcpManager {
 
         let cwd = self.config.cwd.to_string_lossy().to_string();
         let sid = acp_session_id.to_string();
+        let mcp = self.config.mcp_server.as_ref();
         proc.request(
-            |id| build_session_load_request(id, &sid, &cwd),
+            |id| build_session_load_request(id, &sid, &cwd, mcp),
             Duration::from_secs(20),
         )
         .await?;

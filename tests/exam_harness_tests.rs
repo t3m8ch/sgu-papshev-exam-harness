@@ -451,6 +451,21 @@ fn test_acp_protocol_parsers_and_permissions() {
     });
     let resp_rm = build_permission_response(&serde_json::json!(102), &perm_rm);
     assert_eq!(resp_rm["result"]["outcome"]["optionId"], "deny");
+
+    // Built-in `tutor_memory` MCP tool calls are auto-approved even if kind != read
+    let perm_mcp = serde_json::json!({
+        "toolCall": {
+            "kind": "execute",
+            "name": "mcp_tutor_memory_memory_add",
+            "title": "memory_add"
+        },
+        "options": [
+            { "kind": "allow_once", "optionId": "allow" },
+            { "kind": "reject_once", "optionId": "deny" }
+        ]
+    });
+    let resp_mcp = build_permission_response(&serde_json::json!(104), &perm_mcp);
+    assert_eq!(resp_mcp["result"]["outcome"]["optionId"], "allow");
 }
 
 #[tokio::test]
@@ -477,6 +492,7 @@ done
         command: "sh".to_string(),
         args: vec!["-c".to_string(), script.to_string()],
         cwd: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+        mcp_server: None,
     });
 
     let status = mgr.health().await;
@@ -534,6 +550,7 @@ done
         command: "sh".to_string(),
         args: vec!["-c".to_string(), load_script.to_string()],
         cwd: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+        mcp_server: None,
     }));
     let turns_load = Arc::new(TurnRegistry::default());
 
@@ -614,6 +631,7 @@ done
         command: "sh".to_string(),
         args: vec!["-c".to_string(), fallback_script.to_string()],
         cwd: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+        mcp_server: None,
     }));
     let turns_fb = Arc::new(TurnRegistry::default());
 
@@ -645,6 +663,7 @@ done
         TutorMode::Ask,
         "Конспект вопроса 6",
         &all_questions,
+        &[],
         &prior,
         "пинг RECOVERY_HISTORY_MARKER",
         None,
@@ -719,6 +738,7 @@ done
         command: "sh".to_string(),
         args: vec!["-c".to_string(), slow_script.to_string()],
         cwd: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+        mcp_server: None,
     }));
     let turns = Arc::new(TurnRegistry::default());
 
@@ -880,6 +900,7 @@ done
         command: "sh".to_string(),
         args: vec!["-c".to_string(), config_script.to_string()],
         cwd: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+        mcp_server: None,
     }));
     let turns = Arc::new(TurnRegistry::default());
 
@@ -996,6 +1017,7 @@ async fn test_ask_prompt_embeds_quote_and_ticket_notes() {
         Some("Коробочное ПО — типовое решение"),
         "Конспект билета 1",
         &all_questions,
+        &[],
     );
     let (decoded_q, decoded_body) = decode_user_message_with_quote(&display);
     assert_eq!(decoded_q.as_deref(), Some("Коробочное ПО — типовое решение"));
@@ -1004,8 +1026,158 @@ async fn test_ask_prompt_embeds_quote_and_ticket_notes() {
     assert!(prompt.contains("Коробочное ПО — типовое решение"));
     assert!(prompt.contains("Конспект билета 1"));
     assert!(prompt.contains("Карта всех 40 вопросов"));
+    assert!(prompt.contains("Долговременная память о студенте"));
+    assert!(prompt.contains("memory_add"));
     assert!(prompt.contains("data/tickets/sections/09.typ"));
     assert!(prompt.contains("Почему так?"));
+}
+
+#[laravel::test(app = test_app)]
+async fn test_mcp_memory_server_and_memory_ui(app: Application) {
+    use sgu_papshev_exam_harness::http::handlers::mcp::McpAuthToken;
+
+    // Fresh DB must start with empty tutor_memories (no personal data baked into repo)
+    assert!(repo::list_all_tutor_memories().await.unwrap().is_empty());
+
+    // Unauthorized MCP request is rejected with 401
+    app.post("/api/mcp/memory")
+        .json(&serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/list",
+            "params": {}
+        }))
+        .await
+        .assert_status(401);
+
+    let token = app.resolve::<McpAuthToken>().await.0.clone();
+    let auth = format!("Bearer {token}");
+
+    // MCP initialize & tools/list
+    app.post("/api/mcp/memory")
+        .header("authorization", &auth)
+        .json(&serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": { "protocolVersion": "2025-11-25" }
+        }))
+        .await
+        .assert_ok()
+        .assert_json_path("result.serverInfo.name", "tutor_memory");
+
+    app.post("/api/mcp/memory")
+        .header("authorization", &auth)
+        .json(&serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/list",
+            "params": {}
+        }))
+        .await
+        .assert_ok()
+        .assert_see("memory_add")
+        .assert_see("memory_update")
+        .assert_see("memory_delete")
+        .assert_see("memory_list");
+
+    // Validation error when question_id missing for scope='question'
+    app.post("/api/mcp/memory")
+        .header("authorization", &auth)
+        .json(&serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+                "name": "memory_add",
+                "arguments": {
+                    "scope": "question",
+                    "category": "mnemonic",
+                    "content": "Каркас 3+3+3"
+                }
+            }
+        }))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", true);
+
+    // Valid memory_add via MCP
+    app.post("/api/mcp/memory")
+        .header("authorization", &auth)
+        .json(&serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {
+                "name": "memory_add",
+                "arguments": {
+                    "scope": "question",
+                    "question_id": 7,
+                    "category": "mnemonic",
+                    "content": "Каркас 3+3+3 для 9 разделов ГОСТ 34.602-89"
+                }
+            }
+        }))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", false)
+        .assert_see("Каркас 3+3+3");
+
+    let memories = repo::list_relevant_memories_for_question(7).await.unwrap();
+    assert_eq!(memories.len(), 1);
+    let mem_id = memories[0].id;
+
+    // Prompt for Q7 embeds the stored memory with its #id
+    let all_questions = repo::list_questions_with_subs().await.unwrap();
+    let q7 = all_questions.iter().find(|q| q.id == 7).unwrap();
+    let (_, prompt_q7) = build_ask_prompt(q7, "Проверь меня", None, "Конспект 7", &all_questions, &memories);
+    assert!(prompt_q7.contains(&format!("[#{mem_id} | вопрос №7 | mnemonic]")));
+    assert!(prompt_q7.contains("Каркас 3+3+3"));
+
+    // Update memory via MCP
+    app.post("/api/mcp/memory")
+        .header("authorization", &auth)
+        .json(&serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {
+                "name": "memory_update",
+                "arguments": {
+                    "id": mem_id,
+                    "content": "Обновлённый каркас 3+3+3: В общем, цели, что автоматизируем"
+                }
+            }
+        }))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", false);
+
+    // Memory UI page renders the saved memory
+    app.get("/memory")
+        .await
+        .assert_ok()
+        .assert_see("Память ИИ-тьютора")
+        .assert_see("Обновлённый каркас 3+3+3: В общем, цели, что автоматизируем")
+        .assert_see("Вопрос №7");
+
+    // Delete memory via MCP
+    app.post("/api/mcp/memory")
+        .header("authorization", &auth)
+        .json(&serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 6,
+            "method": "tools/call",
+            "params": {
+                "name": "memory_delete",
+                "arguments": { "id": mem_id }
+            }
+        }))
+        .await
+        .assert_ok()
+        .assert_json_path("result.isError", false);
+
+    assert!(repo::list_all_tutor_memories().await.unwrap().is_empty());
 }
 
 #[laravel::test(app = test_app)]

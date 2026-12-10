@@ -222,10 +222,18 @@ pub async fn start_session(
         sub_id_clean.and_then(|sid| question.subquestions.iter().find(|s| s.id == sid));
 
     let all_questions = repo::list_questions_with_subs().await?;
+    let memories = repo::list_relevant_memories_for_question(question_id).await?;
     let base_path = laravel::config().app.base_path.clone();
-    let notes_text = extract_question_notes_text(&question.title, &question.source_files, &base_path);
-    let (user_label, full_prompt) =
-        build_initial_prompt(&question, target_sub, mode, &notes_text, &all_questions);
+    let notes_text =
+        extract_question_notes_text(&question.title, &question.source_files, &base_path);
+    let (user_label, full_prompt) = build_initial_prompt(
+        &question,
+        target_sub,
+        mode,
+        &notes_text,
+        &all_questions,
+        &memories,
+    );
 
     let local_session_id = Uuid::new_v4().to_string();
     let session = repo::create_acp_session(
@@ -319,6 +327,7 @@ pub async fn ask_question(
             repo::append_acp_message(&existing.id, "user", &stored_msg).await?;
 
             let all_questions = repo::list_questions_with_subs().await?;
+            let memories = repo::list_relevant_memories_for_question(question_id).await?;
             let base_path = laravel::config().app.base_path.clone();
             let notes_text =
                 extract_question_notes_text(&question.title, &question.source_files, &base_path);
@@ -328,6 +337,7 @@ pub async fn ask_question(
                 TutorMode::Ask,
                 &notes_text,
                 &all_questions,
+                &memories,
                 &prior_messages,
                 &user_question,
                 quote_clean,
@@ -342,6 +352,7 @@ pub async fn ask_question(
             }
         } else {
             let all_questions = repo::list_questions_with_subs().await?;
+            let memories = repo::list_relevant_memories_for_question(question_id).await?;
             let base_path = laravel::config().app.base_path.clone();
             let notes_text =
                 extract_question_notes_text(&question.title, &question.source_files, &base_path);
@@ -351,6 +362,7 @@ pub async fn ask_question(
                 quote_clean,
                 &notes_text,
                 &all_questions,
+                &memories,
             );
 
             let local_session_id = Uuid::new_v4().to_string();
@@ -517,6 +529,7 @@ pub async fn send_message(
         .as_deref()
         .and_then(|sid| question.subquestions.iter().find(|s| s.id == sid));
     let all_questions = repo::list_questions_with_subs().await?;
+    let memories = repo::list_relevant_memories_for_question(question.id).await?;
     let base_path = laravel::config().app.base_path.clone();
     let notes_text =
         extract_question_notes_text(&question.title, &question.source_files, &base_path);
@@ -526,6 +539,7 @@ pub async fn send_message(
         mode,
         &notes_text,
         &all_questions,
+        &memories,
         &prior_messages,
         &user_msg,
         quote_clean,
@@ -620,6 +634,7 @@ pub async fn edit_message(
         .as_deref()
         .and_then(|sid| question.subquestions.iter().find(|s| s.id == sid));
     let all_questions = repo::list_questions_with_subs().await?;
+    let memories = repo::list_relevant_memories_for_question(question.id).await?;
     let base_path = laravel::config().app.base_path.clone();
     let notes_text =
         extract_question_notes_text(&question.title, &question.source_files, &base_path);
@@ -630,6 +645,7 @@ pub async fn edit_message(
         mode,
         &notes_text,
         &all_questions,
+        &memories,
         &prior_messages,
         &new_text,
         orig_quote,

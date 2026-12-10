@@ -100,19 +100,57 @@ pub fn build_initialize_request(id: u64) -> Value {
     })
 }
 
-pub fn build_session_new_request(id: u64, cwd: &str) -> Value {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpServerConfig {
+    pub name: String,
+    pub url: String,
+    pub bearer_token: String,
+}
+
+impl McpServerConfig {
+    pub fn to_acp_json(&self) -> Value {
+        json!({
+            "type": "http",
+            "name": self.name,
+            "url": self.url,
+            "headers": [
+                {
+                    "name": "Authorization",
+                    "value": format!("Bearer {}", self.bearer_token)
+                }
+            ]
+        })
+    }
+}
+
+pub fn build_session_new_request(
+    id: u64,
+    cwd: &str,
+    mcp_server: Option<&McpServerConfig>,
+) -> Value {
+    let mcp_servers: Vec<Value> = mcp_server
+        .map(|s| vec![s.to_acp_json()])
+        .unwrap_or_default();
     json!({
         "jsonrpc": "2.0",
         "id": id,
         "method": "session/new",
         "params": {
             "cwd": cwd,
-            "mcpServers": []
+            "mcpServers": mcp_servers
         }
     })
 }
 
-pub fn build_session_load_request(id: u64, session_id: &str, cwd: &str) -> Value {
+pub fn build_session_load_request(
+    id: u64,
+    session_id: &str,
+    cwd: &str,
+    mcp_server: Option<&McpServerConfig>,
+) -> Value {
+    let mcp_servers: Vec<Value> = mcp_server
+        .map(|s| vec![s.to_acp_json()])
+        .unwrap_or_default();
     json!({
         "jsonrpc": "2.0",
         "id": id,
@@ -120,7 +158,7 @@ pub fn build_session_load_request(id: u64, session_id: &str, cwd: &str) -> Value
         "params": {
             "sessionId": session_id,
             "cwd": cwd,
-            "mcpServers": []
+            "mcpServers": mcp_servers
         }
     })
 }
@@ -462,9 +500,25 @@ fn is_safe_readonly_command(cmd: &str) -> bool {
     true
 }
 
+fn is_tutor_memory_mcp_tool(tool_name: &str, tool_title: &str) -> bool {
+    let matches_token = |s: &str| {
+        let lower = s.to_lowercase();
+        lower.contains("tutor_memory")
+            || matches!(
+                lower.as_str(),
+                "memory_list" | "memory_add" | "memory_update" | "memory_delete"
+            )
+            || lower.ends_with("memory_list")
+            || lower.ends_with("memory_add")
+            || lower.ends_with("memory_update")
+            || lower.ends_with("memory_delete")
+    };
+    matches_token(tool_name) || matches_token(tool_title)
+}
+
 /// Safely resolves a `session/request_permission` request from the ACP server:
-/// allows read-only operations and safe read-only workspace inspection commands once,
-/// otherwise rejects/cancels.
+/// allows read-only operations, safe read-only workspace inspection commands, and calls to our
+/// built-in `tutor_memory` MCP server; otherwise rejects/cancels.
 pub fn build_permission_response(id: &Value, params: &Value) -> Value {
     let tool_kind = params
         .pointer("/toolCall/kind")
@@ -474,15 +528,23 @@ pub fn build_permission_response(id: &Value, params: &Value) -> Value {
         .pointer("/toolCall/name")
         .and_then(|v| v.as_str())
         .unwrap_or("");
+    let tool_title = params
+        .pointer("/toolCall/title")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
 
-    let is_safe_read = match tool_kind {
-        "read" | "search" | "fetch" | "think" | "other" => true,
-        "execute" if tool_name == "run_command" => params
-            .pointer("/toolCall/args/CommandLine")
-            .or_else(|| params.pointer("/toolCall/rawInput/CommandLine"))
-            .and_then(|v| v.as_str())
-            .is_some_and(is_safe_readonly_command),
-        _ => false,
+    let is_safe_read = if is_tutor_memory_mcp_tool(tool_name, tool_title) {
+        true
+    } else {
+        match tool_kind {
+            "read" | "search" | "fetch" | "think" | "other" => true,
+            "execute" if tool_name == "run_command" => params
+                .pointer("/toolCall/args/CommandLine")
+                .or_else(|| params.pointer("/toolCall/rawInput/CommandLine"))
+                .and_then(|v| v.as_str())
+                .is_some_and(is_safe_readonly_command),
+            _ => false,
+        }
     };
 
     if is_safe_read

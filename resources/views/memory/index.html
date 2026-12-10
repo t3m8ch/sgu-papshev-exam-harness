@@ -1,0 +1,252 @@
+{% extends "layouts/app.html" %}
+
+{% block title %}Память ИИ-тьютора — Экзамен ИС{% endblock %}
+
+{% block content %}
+<div class="space-y-8">
+  <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div>
+      <h1 class="font-display text-3xl font-bold tracking-tight">Память ИИ-тьютора</h1>
+      <p class="text-sm opacity-70 mt-1.5 max-w-2xl leading-relaxed">
+        Долговременные заметки, которые агент сам сохраняет и обновляет через встроенный MCP-сервер
+        <code>tutor_memory</code> — твои ментальные модели, стиль обучения, устойчивые пробелы и связки между вопросами.
+      </p>
+    </div>
+    <div class="badge badge-outline py-3 px-3.5 text-xs shrink-0">
+      Всего записей: <strong class="ml-1">{{ total_count }}</strong>
+    </div>
+  </div>
+
+  <!-- Добавление записи вручную -->
+  <section class="rounded-2xl border border-base-300/80 bg-base-100 p-5 shadow-xs space-y-3">
+    <h2 class="font-display text-base font-bold">Добавить запись вручную</h2>
+    <form method="POST" action="/memory" class="space-y-3">
+      {{ csrf_field() }}
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <select
+          id="mem-scope-select"
+          name="scope"
+          onchange="toggleMemoryQuestionSelect()"
+          class="select select-sm select-bordered w-full bg-base-200/50 text-sm"
+        >
+          <option value="global">Глобальная (весь курс)</option>
+          <option value="question">По конкретному вопросу</option>
+        </select>
+
+        <select
+          id="mem-category-select"
+          name="category"
+          class="select select-sm select-bordered w-full bg-base-200/50 text-sm"
+        >
+          <option value="mnemonic">Мнемоника / модель</option>
+          <option value="preference">Стиль обучения</option>
+          <option value="weak_spot">Устойчивый пробел</option>
+          <option value="bridge">Связка между вопросами</option>
+        </select>
+
+        <select
+          id="mem-question-select"
+          name="question_id"
+          disabled
+          class="select select-sm select-bordered w-full bg-base-200/30 text-sm opacity-60"
+        >
+          <option value="">Выберите вопрос…</option>
+          {% for q in questions %}
+            <option value="{{ q.id }}">№{{ q.id }} — {{ q.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
+        <textarea
+          name="content"
+          rows="2"
+          required
+          placeholder="Например: каркас запоминания, личная аналогия или предпочтение формата квизов…"
+          class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-sm leading-relaxed"
+        ></textarea>
+        <button type="submit" class="btn btn-sm btn-primary shrink-0 px-5">Сохранить</button>
+      </div>
+    </form>
+  </section>
+
+  {% if total_count == 0 %}
+    <div class="rounded-2xl border border-dashed border-base-300 bg-base-100/60 p-8 text-center space-y-2">
+      <div class="font-display text-lg font-semibold">Память пока пуста</div>
+      <p class="text-sm opacity-70 max-w-md mx-auto leading-relaxed">
+        По мере диалогов с ИИ-тьютором он будет сам записывать сюда твои удачные мнемоники, предпочтения и пробелы,
+        либо ты можешь добавить первую запись выше.
+      </p>
+    </div>
+  {% else %}
+    <!-- Глобальная память -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-display text-xl font-bold">Глобальная память</h2>
+        <span class="text-xs opacity-60">{{ global_memories | length }} шт.</span>
+      </div>
+
+      {% if global_memories | length == 0 %}
+        <p class="text-sm opacity-60">Глобальных записей пока нет.</p>
+      {% else %}
+        <div class="space-y-2.5">
+          {% for m in global_memories %}
+            <article class="rounded-xl border border-base-300/80 bg-base-100 p-4 shadow-xs space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono opacity-55">#{{ m.id }}</span>
+                  <span class="badge badge-sm {% if m.category == 'mnemonic' %}badge-primary badge-soft{% elif m.category == 'weak_spot' %}badge-warning badge-soft{% elif m.category == 'bridge' %}badge-info badge-soft{% else %}badge-neutral badge-soft{% endif %}">
+                    {{ m.category_label }}
+                  </span>
+                  <span class="opacity-55">{{ m.updated_label }}</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onclick="toggleMemoryEdit({{ m.id }})"
+                    class="btn btn-ghost btn-xs opacity-75 hover:opacity-100"
+                  >
+                    Изменить
+                  </button>
+                  <form method="POST" action="/memory/{{ m.id }}/delete">
+                    {{ csrf_field() }}
+                    <button type="submit" class="btn btn-ghost btn-xs text-error opacity-75 hover:opacity-100">
+                      Удалить
+                    </button>
+                  </form>
+                </div>
+              </div>
+
+              <div id="mem-view-{{ m.id }}" class="text-sm leading-relaxed whitespace-pre-wrap">{{ m.content }}</div>
+
+              <form
+                id="mem-edit-{{ m.id }}"
+                method="POST"
+                action="/memory/{{ m.id }}/update"
+                class="hidden space-y-2"
+              >
+                {{ csrf_field() }}
+                <select name="category" class="select select-xs select-bordered bg-base-200/50 text-xs">
+                  <option value="mnemonic" {% if m.category == 'mnemonic' %}selected{% endif %}>Мнемоника</option>
+                  <option value="preference" {% if m.category == 'preference' %}selected{% endif %}>Стиль обучения</option>
+                  <option value="weak_spot" {% if m.category == 'weak_spot' %}selected{% endif %}>Пробел</option>
+                  <option value="bridge" {% if m.category == 'bridge' %}selected{% endif %}>Связка</option>
+                </select>
+                <textarea
+                  name="content"
+                  rows="3"
+                  required
+                  class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-sm leading-relaxed"
+                >{{ m.content }}</textarea>
+                <div class="flex justify-end gap-1.5">
+                  <button type="button" onclick="toggleMemoryEdit({{ m.id }})" class="btn btn-xs btn-ghost">Отмена</button>
+                  <button type="submit" class="btn btn-xs btn-primary">Сохранить</button>
+                </div>
+              </form>
+            </article>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
+
+    <!-- Память по вопросам -->
+    <section class="space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-display text-xl font-bold">Память по вопросам</h2>
+        <span class="text-xs opacity-60">{{ question_memories | length }} шт.</span>
+      </div>
+
+      {% if question_memories | length == 0 %}
+        <p class="text-sm opacity-60">Записей по конкретным вопросам пока нет.</p>
+      {% else %}
+        <div class="space-y-2.5">
+          {% for m in question_memories %}
+            <article class="rounded-xl border border-base-300/80 bg-base-100 p-4 shadow-xs space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-mono opacity-55">#{{ m.id }}</span>
+                  {% if m.question_id %}
+                    <a href="/questions/{{ m.question_id }}" class="link link-primary font-medium">
+                      Вопрос №{{ m.question_id }}
+                    </a>
+                    {% if m.question_title %}
+                      <span class="opacity-65 truncate max-w-xs sm:max-w-md">{{ m.question_title }}</span>
+                    {% endif %}
+                  {% endif %}
+                  <span class="badge badge-sm {% if m.category == 'mnemonic' %}badge-primary badge-soft{% elif m.category == 'weak_spot' %}badge-warning badge-soft{% elif m.category == 'bridge' %}badge-info badge-soft{% else %}badge-neutral badge-soft{% endif %}">
+                    {{ m.category_label }}
+                  </span>
+                  <span class="opacity-55">{{ m.updated_label }}</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onclick="toggleMemoryEdit({{ m.id }})"
+                    class="btn btn-ghost btn-xs opacity-75 hover:opacity-100"
+                  >
+                    Изменить
+                  </button>
+                  <form method="POST" action="/memory/{{ m.id }}/delete">
+                    {{ csrf_field() }}
+                    <button type="submit" class="btn btn-ghost btn-xs text-error opacity-75 hover:opacity-100">
+                      Удалить
+                    </button>
+                  </form>
+                </div>
+              </div>
+
+              <div id="mem-view-{{ m.id }}" class="text-sm leading-relaxed whitespace-pre-wrap">{{ m.content }}</div>
+
+              <form
+                id="mem-edit-{{ m.id }}"
+                method="POST"
+                action="/memory/{{ m.id }}/update"
+                class="hidden space-y-2"
+              >
+                {{ csrf_field() }}
+                <select name="category" class="select select-xs select-bordered bg-base-200/50 text-xs">
+                  <option value="mnemonic" {% if m.category == 'mnemonic' %}selected{% endif %}>Мнемоника</option>
+                  <option value="preference" {% if m.category == 'preference' %}selected{% endif %}>Стиль обучения</option>
+                  <option value="weak_spot" {% if m.category == 'weak_spot' %}selected{% endif %}>Пробел</option>
+                  <option value="bridge" {% if m.category == 'bridge' %}selected{% endif %}>Связка</option>
+                </select>
+                <textarea
+                  name="content"
+                  rows="3"
+                  required
+                  class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-sm leading-relaxed"
+                >{{ m.content }}</textarea>
+                <div class="flex justify-end gap-1.5">
+                  <button type="button" onclick="toggleMemoryEdit({{ m.id }})" class="btn btn-xs btn-ghost">Отмена</button>
+                  <button type="submit" class="btn btn-xs btn-primary">Сохранить</button>
+                </div>
+              </form>
+            </article>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
+  {% endif %}
+</div>
+
+<script>
+  function toggleMemoryQuestionSelect() {
+    const scope = document.getElementById("mem-scope-select");
+    const qSel = document.getElementById("mem-question-select");
+    if (!scope || !qSel) return;
+    const isQ = scope.value === "question";
+    qSel.disabled = !isQ;
+    qSel.required = isQ;
+    qSel.classList.toggle("opacity-60", !isQ);
+    if (!isQ) qSel.value = "";
+  }
+
+  function toggleMemoryEdit(id) {
+    const viewEl = document.getElementById("mem-view-" + id);
+    const editEl = document.getElementById("mem-edit-" + id);
+    if (!viewEl || !editEl) return;
+    viewEl.classList.toggle("hidden");
+    editEl.classList.toggle("hidden");
+  }
+</script>
+{% endblock %}

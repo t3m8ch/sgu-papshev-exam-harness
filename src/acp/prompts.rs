@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use crate::db::models::{AcpMessageRow, QuestionWithSubs, SubquestionRow, familiarity_label};
+use crate::db::models::{
+    AcpMessageRow, QuestionWithSubs, SubquestionRow, TutorMemoryRow, familiarity_label,
+};
 use crate::domain::typst_render::html_escape;
 
 const QUOTE_PREFIX: &str = "[[QUOTE]]";
@@ -358,12 +360,45 @@ fn build_course_map(all_questions: &[QuestionWithSubs]) -> String {
     format!("\n\n## Карта всех {} вопросов и 22 билетов курса:\n{}", all_questions.len(), lines.join("\n"))
 }
 
+fn build_memory_section(memories: &[TutorMemoryRow], current_question_id: i64) -> String {
+    let entries = if memories.is_empty() {
+        "_Записей пока нет._".to_string()
+    } else {
+        memories
+            .iter()
+            .map(|m| {
+                let scope_label = match m.question_id {
+                    Some(qid) => format!("вопрос №{qid}"),
+                    None => "global".to_string(),
+                };
+                format!("- [#{} | {} | {}] {}", m.id, scope_label, m.category, m.content)
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+
+    format!(
+        "\n\n## Долговременная память о студенте (MCP `tutor_memory`):\n\
+         {entries}\n\n\
+         ### Как работать с памятью (MCP-инструменты `memory_list`, `memory_add`, `memory_update`, `memory_delete`):\n\
+         - Опирайся на записи выше: используй придуманные студентом мнемоники и формулировки, учитывай его стиль обучения и точечно перепроверяй старые пробелы.\n\
+         - Вызывай `memory_add` / `memory_update` / `memory_delete` **только** когда в диалоге появилось что-то долгосрочно ценное:\n\
+           1. `mnemonic` (`scope=\"question\"`, `question_id={current_question_id}`): личная ментальная модель, схема, аналогия или «слово-лампочка», которую студент сам придумал или одобрил.\n\
+           2. `weak_spot` (`scope=\"question\"`, `question_id={current_question_id}`): устойчивый пробел или путаница, которую стоит контрольно перепроверить позже. Когда пробел уверенно закрыт — удали его через `memory_delete(id)`.\n\
+           3. `preference` (`scope=\"global\"`): явное предпочтение формата обучения/общения (например, стиль заучивания, диктовка).\n\
+           4. `bridge` (`scope=\"global\"` или `\"question\"`): кросс-билетная связка или отложенная договорённость (например, «добить классификацию в вопросе №18»).\n\
+         - Если студент доработал существующую мнемонику или формулировку — обновляй старую запись через `memory_update(id, ...)`, не плоди дубликаты.\n\
+         - **НЕ записывай:** факты из конспектов (они уже есть в `.typ`), текущие числовые оценки 0/1/2, разовые обычные вопросы без личного инсайта и явные опечатки голосовой диктовки. В большинстве обычных ходов вызывать инструменты памяти не нужно."
+    )
+}
+
 pub fn build_initial_prompt(
     question: &QuestionWithSubs,
     target_sub: Option<&SubquestionRow>,
     mode: TutorMode,
     notes_text: &str,
     all_questions: &[QuestionWithSubs],
+    memories: &[TutorMemoryRow],
 ) -> (String, String) {
     let user_label = match target_sub {
         Some(sub) => format!("{} — подвопрос {} «{}»", mode.display_title(), sub.id, sub.title),
@@ -372,6 +407,7 @@ pub fn build_initial_prompt(
 
     let ctx = build_question_context(question, target_sub, notes_text);
     let course_map = build_course_map(all_questions);
+    let memory_section = build_memory_section(memories, question.id);
 
     let mode_instruction = match mode {
         TutorMode::ExplainSurface => {
@@ -395,7 +431,7 @@ pub fn build_initial_prompt(
     let full_prompt = format!(
         "Ты — строгий, но дружелюбный экзаменационный тьютор по дисциплине «Проектирование информационных систем» (СГУ, экзамен Папшева). Отвечай на русском языке в формате Markdown.\n\
          Тебе доступны материалы всего курса: ниже дана карта всех 40 вопросов (с путями к `data/tickets/sections/*.typ`) и полный конспект текущего вопроса. При необходимости можешь читать другие файлы конспектов в `data/tickets/sections/` (только чтение, файлы не изменяй).\n\n\
-         {ctx}{course_map}\n\n\
+         {ctx}{course_map}{memory_section}\n\n\
          ## Инструкция режима:\n{mode_instruction}",
     );
 
@@ -408,10 +444,12 @@ pub fn build_ask_prompt(
     selected_quote: Option<&str>,
     notes_text: &str,
     all_questions: &[QuestionWithSubs],
+    memories: &[TutorMemoryRow],
 ) -> (String, String) {
     let stored_display = encode_user_message_with_quote(selected_quote, user_question);
     let ctx = build_question_context(question, None, notes_text);
     let course_map = build_course_map(all_questions);
+    let memory_section = build_memory_section(memories, question.id);
 
     let quote_section = match selected_quote.map(str::trim).filter(|q| !q.is_empty()) {
         Some(q) => format!(
@@ -424,7 +462,7 @@ pub fn build_ask_prompt(
     let full_prompt = format!(
         "Ты — понятный и точный экзаменационный тьютор по дисциплине «Проектирование информационных систем» (СГУ, экзамен Папшева). Отвечай на русском языке в формате Markdown.\n\
          Тебе доступны материалы всего курса: ниже дана карта всех 40 вопросов (с путями к `data/tickets/sections/*.typ`) и полный конспект текущего вопроса. Если вопрос студента затрагивает другие билеты или темы, обязательно проверь нужные файлы в `data/tickets/sections/` с помощью инструментов чтения/поиска (только чтение, файлы не изменяй).\n\n\
-         {ctx}{course_map}{quote_section}\n\
+         {ctx}{course_map}{memory_section}{quote_section}\n\
          ## Вопрос студента:\n{}\n\n\
          ## Инструкция:\nОтветь чётко, по существу и без воды, опираясь на конспект билета (и другие билеты в `data/tickets/sections/`, если студент спрашивает про них — указывай номера вопросов и билетов). Если студент выделил конкретный фрагмент, сфокусируй объяснение именно на нём.",
         clean_user_message_for_prompt(user_question.trim())
@@ -501,18 +539,21 @@ pub fn build_followup_prompt(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn build_recovery_prompt(
     question: &QuestionWithSubs,
     target_sub: Option<&SubquestionRow>,
     mode: TutorMode,
     notes_text: &str,
     all_questions: &[QuestionWithSubs],
+    memories: &[TutorMemoryRow],
     prior_messages: &[AcpMessageRow],
     latest_user_message: &str,
     latest_quote: Option<&str>,
 ) -> String {
     let ctx = build_question_context(question, target_sub, notes_text);
     let course_map = build_course_map(all_questions);
+    let memory_section = build_memory_section(memories, question.id);
 
     let relevant: Vec<&AcpMessageRow> = prior_messages
         .iter()
@@ -565,7 +606,7 @@ pub fn build_recovery_prompt(
         "Ты — понятный и точный экзаменационный тьютор по дисциплине «Проектирование информационных систем» (СГУ, экзамен Папшева). Отвечай на русском языке в формате Markdown.\n\
          Сессия ACP была переподключена после перезапуска, поэтому ниже передан полный контекст и предыдущие реплики этого диалога — продолжай его естественно, не упоминай технические детали переподключения.\n\
          Тебе доступны материалы всего курса: ниже дана карта всех 40 вопросов (с путями к `data/tickets/sections/*.typ`) и конспект текущего вопроса (только чтение, файлы не изменяй).\n\n\
-         {ctx}{course_map}{history_section}{quote_section}\n\n\
+         {ctx}{course_map}{memory_section}{history_section}{quote_section}\n\n\
          ## Новое сообщение студента (режим: {}):\n{}\n\n\
          ## Инструкция:\n{mode_hint}",
         mode.display_title(),

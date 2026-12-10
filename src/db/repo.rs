@@ -6,7 +6,7 @@ use laravel::db;
 use crate::acp::prompts::{clean_user_message_for_prompt, decode_user_message_meta};
 use crate::db::models::{
     AcpMessageRow, AcpSessionRow, AcpSessionSummary, QuestionRow, QuestionWithSubs, StudyEventRow,
-    SubquestionRow,
+    SubquestionRow, TutorMemoryRow,
 };
 
 pub async fn list_questions_with_subs() -> laravel::Result<Vec<QuestionWithSubs>> {
@@ -482,4 +482,149 @@ pub async fn set_acp_model_preferences(
     set_app_setting("acp_model", model).await?;
     set_app_setting("acp_effort", effort).await?;
     Ok(())
+}
+
+pub async fn list_all_tutor_memories() -> laravel::Result<Vec<TutorMemoryRow>> {
+    db::query!(
+        "SELECT id, scope, question_id, category, content, created_at, updated_at
+         FROM tutor_memories
+         ORDER BY CASE WHEN scope = 'global' THEN 0 ELSE 1 END, question_id ASC, id ASC"
+    )
+    .select_as()
+    .await
+}
+
+pub async fn list_tutor_memories_filtered(
+    scope: Option<&str>,
+    question_id: Option<i64>,
+) -> laravel::Result<Vec<TutorMemoryRow>> {
+    let all = list_all_tutor_memories().await?;
+    Ok(all
+        .into_iter()
+        .filter(|m| {
+            if let Some(sc) = scope
+                && m.scope != sc
+            {
+                return false;
+            }
+            if let Some(qid) = question_id
+                && m.question_id != Some(qid)
+            {
+                return false;
+            }
+            true
+        })
+        .collect())
+}
+
+pub async fn list_relevant_memories_for_question(
+    question_id: i64,
+) -> laravel::Result<Vec<TutorMemoryRow>> {
+    db::query!(
+        "SELECT id, scope, question_id, category, content, created_at, updated_at
+         FROM tutor_memories
+         WHERE scope = 'global' OR question_id = {question_id} OR category = 'bridge'
+         ORDER BY CASE WHEN scope = 'global' THEN 0 ELSE 1 END, id ASC"
+    )
+    .select_as()
+    .await
+}
+
+pub async fn get_tutor_memory(id: i64) -> laravel::Result<Option<TutorMemoryRow>> {
+    db::query!(
+        "SELECT id, scope, question_id, category, content, created_at, updated_at
+         FROM tutor_memories
+         WHERE id = {id}"
+    )
+    .select_one_as()
+    .await
+}
+
+pub async fn create_tutor_memory(
+    scope: &str,
+    question_id: Option<i64>,
+    category: &str,
+    content: &str,
+) -> laravel::Result<TutorMemoryRow> {
+    let now_str = Utc::now().to_rfc3339();
+    let scope_owned = scope.to_string();
+    let category_owned = category.to_string();
+    let content_owned = content.trim().to_string();
+    let now_clone = now_str.clone();
+
+    let id = db::transaction(async move |tx| {
+        db::query!(
+            tx,
+            "INSERT INTO tutor_memories (scope, question_id, category, content, created_at, updated_at)
+             VALUES ({scope_owned}, {question_id}, {category_owned}, {content_owned}, {now_clone}, {now_clone})"
+        )
+        .insert()
+        .await?;
+
+        let new_id: i64 = db::query!(tx, "SELECT id FROM tutor_memories ORDER BY id DESC LIMIT 1")
+            .scalar()
+            .await?
+            .unwrap_or(0);
+
+        Ok(new_id)
+    })
+    .await?;
+
+    Ok(TutorMemoryRow {
+        id,
+        scope: scope.to_string(),
+        question_id,
+        category: category.to_string(),
+        content: content.trim().to_string(),
+        created_at: now_str.clone(),
+        updated_at: now_str,
+    })
+}
+
+pub async fn update_tutor_memory(
+    id: i64,
+    content: &str,
+    category: Option<&str>,
+) -> laravel::Result<Option<TutorMemoryRow>> {
+    let now_str = Utc::now().to_rfc3339();
+    let content_owned = content.trim().to_string();
+    let category_owned = category.map(str::to_string);
+
+    db::transaction(async move |tx| {
+        let existing: Option<TutorMemoryRow> = db::query!(
+            tx,
+            "SELECT id, scope, question_id, category, content, created_at, updated_at
+             FROM tutor_memories
+             WHERE id = {id}"
+        )
+        .select_one_as()
+        .await?;
+
+        let Some(mut row) = existing else {
+            return Ok(None);
+        };
+
+        let next_category = category_owned.unwrap_or_else(|| row.category.clone());
+        db::query!(
+            tx,
+            "UPDATE tutor_memories
+             SET content = {content_owned}, category = {next_category}, updated_at = {now_str}
+             WHERE id = {id}"
+        )
+        .update()
+        .await?;
+
+        row.content = content_owned;
+        row.category = next_category;
+        row.updated_at = now_str;
+        Ok(Some(row))
+    })
+    .await
+}
+
+pub async fn delete_tutor_memory(id: i64) -> laravel::Result<bool> {
+    let deleted = db::query!("DELETE FROM tutor_memories WHERE id = {id}")
+        .delete()
+        .await?;
+    Ok(deleted > 0)
 }

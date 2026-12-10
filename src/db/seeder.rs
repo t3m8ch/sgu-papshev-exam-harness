@@ -67,6 +67,20 @@ pub async fn ensure_schema_and_seed(data_dir: &Path) -> laravel::Result<()> {
             .await?;
     }
 
+    if !conn.schema().has_table("tutor_memories").await? {
+        conn.schema()
+            .create("tutor_memories", |table| {
+                table.id();
+                table.string("scope").index();
+                table.integer("question_id").nullable().index();
+                table.string("category").index();
+                table.text("content");
+                table.string("created_at");
+                table.string("updated_at");
+            })
+            .await?;
+    }
+
     let count: i64 = db::query!("SELECT COUNT(*) AS cnt FROM questions")
         .scalar()
         .await?
