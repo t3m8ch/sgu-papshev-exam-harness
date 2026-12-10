@@ -140,11 +140,38 @@ fn build_question_context(
     )
 }
 
+fn build_course_map(all_questions: &[QuestionWithSubs]) -> String {
+    if all_questions.is_empty() {
+        return String::new();
+    }
+    let lines: Vec<String> = all_questions
+        .iter()
+        .map(|q| {
+            let tickets = q
+                .tickets
+                .iter()
+                .map(|t| t.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
+            let files = q.source_files.join(",");
+            let subs = q
+                .subquestions
+                .iter()
+                .map(|s| s.title.as_str())
+                .collect::<Vec<_>>()
+                .join("; ");
+            format!("№{} [{}] (билеты: {}): {} — {}", q.id, files, tickets, q.title, subs)
+        })
+        .collect();
+    format!("\n\n## Карта всех {} вопросов и 22 билетов курса:\n{}", all_questions.len(), lines.join("\n"))
+}
+
 pub fn build_initial_prompt(
     question: &QuestionWithSubs,
     target_sub: Option<&SubquestionRow>,
     mode: TutorMode,
     notes_text: &str,
+    all_questions: &[QuestionWithSubs],
 ) -> (String, String) {
     let user_label = match target_sub {
         Some(sub) => format!("{} — подвопрос {} «{}»", mode.display_title(), sub.id, sub.title),
@@ -152,6 +179,7 @@ pub fn build_initial_prompt(
     };
 
     let ctx = build_question_context(question, target_sub, notes_text);
+    let course_map = build_course_map(all_questions);
 
     let mode_instruction = match mode {
         TutorMode::ExplainSurface => {
@@ -174,8 +202,8 @@ pub fn build_initial_prompt(
 
     let full_prompt = format!(
         "Ты — строгий, но дружелюбный экзаменационный тьютор по дисциплине «Проектирование информационных систем» (СГУ, экзамен Папшева). Отвечай на русском языке в формате Markdown.\n\
-         Не используй инструменты редактирования файлов — вся необходимая база уже приведена ниже.\n\n\
-         {ctx}\n\n\
+         Тебе доступны материалы всего курса: ниже дана карта всех 40 вопросов (с путями к `data/tickets/sections/*.typ`) и полный конспект текущего вопроса. При необходимости можешь читать другие файлы конспектов в `data/tickets/sections/` (только чтение, файлы не изменяй).\n\n\
+         {ctx}{course_map}\n\n\
          ## Инструкция режима:\n{mode_instruction}",
     );
 
@@ -187,9 +215,11 @@ pub fn build_ask_prompt(
     user_question: &str,
     selected_quote: Option<&str>,
     notes_text: &str,
+    all_questions: &[QuestionWithSubs],
 ) -> (String, String) {
     let stored_display = encode_user_message_with_quote(selected_quote, user_question);
     let ctx = build_question_context(question, None, notes_text);
+    let course_map = build_course_map(all_questions);
 
     let quote_section = match selected_quote.map(str::trim).filter(|q| !q.is_empty()) {
         Some(q) => format!(
@@ -201,10 +231,10 @@ pub fn build_ask_prompt(
 
     let full_prompt = format!(
         "Ты — понятный и точный экзаменационный тьютор по дисциплине «Проектирование информационных систем» (СГУ, экзамен Папшева). Отвечай на русском языке в формате Markdown.\n\
-         Конспект текущего вопроса приведён ниже. Если вопрос студента затрагивает другие билеты курса, ты можешь прочитать или поискать их в `data/tickets/sections/` и `data/questions.json` (только чтение, файлы не изменяй).\n\n\
-         {ctx}{quote_section}\n\
+         Тебе доступны материалы всего курса: ниже дана карта всех 40 вопросов (с путями к `data/tickets/sections/*.typ`) и полный конспект текущего вопроса. Если вопрос студента затрагивает другие билеты или темы, обязательно проверь нужные файлы в `data/tickets/sections/` с помощью инструментов чтения/поиска (только чтение, файлы не изменяй).\n\n\
+         {ctx}{course_map}{quote_section}\n\
          ## Вопрос студента:\n{}\n\n\
-         ## Инструкция:\nОтветь чётко, по существу и без воды, опираясь на конспект билета (и другие билеты в `data/tickets/sections/`, если студент спрашивает про них). Если студент выделил конкретный фрагмент, сфокусируй объяснение именно на нём (при необходимости приведи короткий пример или аналогию).",
+         ## Инструкция:\nОтветь чётко, по существу и без воды, опираясь на конспект билета (и другие билеты в `data/tickets/sections/`, если студент спрашивает про них — указывай номера вопросов и билетов). Если студент выделил конкретный фрагмент, сфокусируй объяснение именно на нём.",
         user_question.trim()
     );
 

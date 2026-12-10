@@ -130,40 +130,120 @@ pub fn parse_session_update(params: &Value) -> Option<(String, StreamEvent)> {
     }
 }
 
-fn is_safe_readonly_command(cmd: &str) -> bool {
-    let trimmed = cmd.trim();
-    if trimmed.is_empty() {
-        return false;
+fn split_shell_segments_quote_aware(cmd: &str) -> Result<Vec<String>, ()> {
+    let mut segments = Vec::new();
+    let mut current = String::new();
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut chars = cmd.chars().peekable();
+
+    while let Some(ch) = chars.next() {
+        if in_single {
+            if ch == '\'' {
+                in_single = false;
+            }
+            current.push(ch);
+            continue;
+        }
+
+        if ch == '\\' {
+            current.push(ch);
+            if let Some(next) = chars.next() {
+                current.push(next);
+            }
+            continue;
+        }
+
+        if in_double {
+            if ch == '"' {
+                in_double = false;
+            } else if ch == '`' || (ch == '$' && chars.peek() == Some(&'(')) {
+                // Reject command substitution even inside double quotes
+                return Err(());
+            }
+            current.push(ch);
+            continue;
+        }
+
+        match ch {
+            '\'' => {
+                in_single = true;
+                current.push(ch);
+            }
+            '"' => {
+                in_double = true;
+                current.push(ch);
+            }
+            '`' => return Err(()),
+            '$' if chars.peek() == Some(&'(') => return Err(()),
+            '>' => return Err(()),
+            ';' => {
+                segments.push(std::mem::take(&mut current));
+            }
+            '|' => {
+                if chars.peek() == Some(&'|') {
+                    chars.next();
+                }
+                segments.push(std::mem::take(&mut current));
+            }
+            '&' if chars.peek() == Some(&'&') => {
+                chars.next();
+                segments.push(std::mem::take(&mut current));
+            }
+            '&' => return Err(()),
+            _ => current.push(ch),
+        }
     }
 
-    // Reject shell redirections, command substitution, destructive or network utilities
-    let forbidden_substrings = [
-        ">", ">>", "$(", "`", "rm ", "rm\t", "mv ", "cp ", "chmod ", "chown ", "sudo ",
-        "tee ", "dd ", "kill ", "pkill ", "curl ", "wget ", "git push", "git commit",
-        "git reset", "git checkout", "git clean", "sed -i", "perl -i", "sqlite3 ",
-    ];
-    let lower = trimmed
-        .to_lowercase()
+    if in_single || in_double {
+        return Err(());
+    }
+    if !current.trim().is_empty() {
+        segments.push(current);
+    }
+    Ok(segments)
+}
+
+fn is_safe_readonly_command(cmd: &str) -> bool {
+    let sanitized = cmd
+        .trim()
         .replace("2>/dev/null", "")
         .replace("2>&1", "");
-    if forbidden_substrings.iter().any(|bad| lower.contains(bad)) {
+    if sanitized.trim().is_empty() {
         return false;
     }
 
-    // Every command segment separated by `&&`, `||`, `;`, or `|` must start with an allowed read-only binary
+    let Ok(segments) = split_shell_segments_quote_aware(&sanitized) else {
+        return false;
+    };
+    if segments.is_empty() {
+        return false;
+    }
+
     let allowed_bins = [
         "ls", "find", "rg", "grep", "egrep", "fgrep", "cat", "head", "tail", "wc", "sed",
         "awk", "cut", "sort", "uniq", "tr", "tree", "file", "stat", "pwd", "echo", "printf",
     ];
 
-    for segment in trimmed.split([';', '|']).flat_map(|s| s.split("&&")) {
-        let seg = segment.trim();
-        if seg.is_empty() {
+    for seg in segments {
+        let trimmed = seg.trim();
+        if trimmed.is_empty() {
             continue;
         }
-        let first_word = seg.split_whitespace().next().unwrap_or("");
-        let bin = first_word.rsplit('/').next().unwrap_or(first_word);
+        let mut words = trimmed.split_whitespace();
+        let first = words.next().unwrap_or("");
+        let bin = first.rsplit('/').next().unwrap_or(first);
         if !allowed_bins.contains(&bin) {
+            return false;
+        }
+        if bin == "sed" && words.any(|w| w == "-i" || w.starts_with("-i")) {
+            return false;
+        }
+        if bin == "find"
+            && trimmed
+                .split_whitespace()
+                .any(|w| matches!(w, "-exec" | "-execdir" | "-ok" | "-delete"))
+        {
             return false;
         }
     }

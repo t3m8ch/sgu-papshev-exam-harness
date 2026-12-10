@@ -246,19 +246,33 @@ fn test_acp_protocol_parsers_and_permissions() {
     let resp_write = build_permission_response(&serde_json::json!(100), &perm_write);
     assert_eq!(resp_write["result"]["outcome"]["optionId"], "opt-reject");
 
-    let perm_rg = serde_json::json!({
+    let perm_rg_regex = serde_json::json!({
         "toolCall": {
             "kind": "execute",
             "name": "run_command",
-            "args": { "CommandLine": "rg -n '34.602' data/tickets/sections/" }
+            "args": { "CommandLine": r#"rg -n "ГОСТ|ISO|IEEE|12207|29148" data/tickets/sections/ | head -n 20"# }
         },
         "options": [
             { "kind": "allow_once", "optionId": "allow" },
             { "kind": "reject_once", "optionId": "deny" }
         ]
     });
-    let resp_rg = build_permission_response(&serde_json::json!(101), &perm_rg);
-    assert_eq!(resp_rg["result"]["outcome"]["optionId"], "allow");
+    let resp_rg_regex = build_permission_response(&serde_json::json!(101), &perm_rg_regex);
+    assert_eq!(resp_rg_regex["result"]["outcome"]["optionId"], "allow");
+
+    let perm_subst = serde_json::json!({
+        "toolCall": {
+            "kind": "execute",
+            "name": "run_command",
+            "args": { "CommandLine": r#"rg "$(rm -rf /)" data/tickets/"# }
+        },
+        "options": [
+            { "kind": "allow_once", "optionId": "allow" },
+            { "kind": "reject_once", "optionId": "deny" }
+        ]
+    });
+    let resp_subst = build_permission_response(&serde_json::json!(103), &perm_subst);
+    assert_eq!(resp_subst["result"]["outcome"]["optionId"], "deny");
 
     let perm_rm = serde_json::json!({
         "toolCall": {
@@ -345,12 +359,14 @@ fn test_ask_prompt_and_quote_roundtrip() {
 
 #[laravel::test(app = test_app)]
 async fn test_ask_prompt_embeds_quote_and_ticket_notes() {
-    let q1 = repo::get_question_with_subs(1).await.unwrap().unwrap();
+    let all_questions = repo::list_questions_with_subs().await.unwrap();
+    let q1 = all_questions.iter().find(|q| q.id == 1).unwrap();
     let (display, prompt) = build_ask_prompt(
-        &q1,
+        q1,
         "Почему так?",
         Some("Коробочное ПО — типовое решение"),
         "Конспект билета 1",
+        &all_questions,
     );
     let (decoded_q, decoded_body) = decode_user_message_with_quote(&display);
     assert_eq!(decoded_q.as_deref(), Some("Коробочное ПО — типовое решение"));
@@ -358,6 +374,8 @@ async fn test_ask_prompt_embeds_quote_and_ticket_notes() {
     assert!(prompt.contains("Выделенный студентом фрагмент конспекта"));
     assert!(prompt.contains("Коробочное ПО — типовое решение"));
     assert!(prompt.contains("Конспект билета 1"));
+    assert!(prompt.contains("Карта всех 40 вопросов"));
+    assert!(prompt.contains("data/tickets/sections/09.typ"));
     assert!(prompt.contains("Почему так?"));
 }
 
