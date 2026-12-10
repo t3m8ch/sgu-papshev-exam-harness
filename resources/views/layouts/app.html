@@ -174,6 +174,135 @@
       } catch (_) {}
     }
 
+    function getCsrfToken() {
+      try {
+        const raw = document.body.getAttribute("hx-headers");
+        if (!raw) return "";
+        const parsed = JSON.parse(raw);
+        return parsed["X-CSRF-TOKEN"] || "";
+      } catch (_) {
+        return "";
+      }
+    }
+
+    function syncComposerStopBar() {
+      const bar = document.getElementById("ai-stop-bar");
+      const btn = document.getElementById("ai-stop-bar-btn");
+      if (!bar || !btn) return;
+
+      const activeStreams = document.querySelectorAll("#ai-chat-log [data-acp-stream-url][data-turn-id]");
+      let activeTurnId = "";
+      activeStreams.forEach((node) => {
+        if (node.querySelector("[data-stream-status]")) {
+          activeTurnId = node.getAttribute("data-turn-id") || "";
+        }
+      });
+
+      if (activeTurnId) {
+        btn.setAttribute("data-turn-id", activeTurnId);
+        btn.disabled = false;
+        btn.textContent = "■ Остановить";
+        bar.classList.remove("hidden");
+      } else {
+        btn.setAttribute("data-turn-id", "");
+        bar.classList.add("hidden");
+      }
+    }
+
+    async function stopAcpTurn(btn) {
+      const turnId = btn.getAttribute("data-turn-id");
+      if (!turnId) return;
+
+      document
+        .querySelectorAll('[data-stop-turn-btn][data-turn-id="' + turnId + '"], #ai-stop-bar-btn[data-turn-id="' + turnId + '"]')
+        .forEach((b) => {
+          b.disabled = true;
+          b.textContent = "Остановка…";
+        });
+
+      try {
+        const headers = {};
+        const csrf = getCsrfToken();
+        if (csrf) headers["X-CSRF-TOKEN"] = csrf;
+        await fetch("/ai/turns/" + encodeURIComponent(turnId) + "/cancel", {
+          method: "POST",
+          headers,
+        });
+      } catch (_) {}
+    }
+
+    function autoResizeTextarea(ta) {
+      if (!ta) return;
+      ta.style.height = "auto";
+      ta.style.height = Math.min(ta.scrollHeight, 160) + "px";
+    }
+
+    function resetChatTextarea(container) {
+      const scope = container || document;
+      scope.querySelectorAll("textarea[data-chat-textarea]").forEach((ta) => {
+        ta.style.height = "";
+      });
+    }
+
+    function openEditUserMessage(btn) {
+      const chat = btn.closest(".chat[data-user-msg-id]");
+      if (!chat) return;
+      const display = chat.querySelector("[data-user-msg-display]");
+      const source = chat.querySelector("textarea[data-user-msg-source]");
+      const form = chat.querySelector("[data-user-msg-edit-form]");
+      const ta = form ? form.querySelector("textarea[data-edit-textarea]") : null;
+      if (!display || !source || !form || !ta) return;
+
+      ta.value = source.value;
+      display.classList.add("hidden");
+      form.classList.remove("hidden");
+      autoResizeTextarea(ta);
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    }
+
+    function cancelEditUserMessage(el) {
+      const chat = el.closest(".chat[data-user-msg-id]");
+      if (!chat) return;
+      const display = chat.querySelector("[data-user-msg-display]");
+      const form = chat.querySelector("[data-user-msg-edit-form]");
+      if (form) form.classList.add("hidden");
+      if (display) display.classList.remove("hidden");
+    }
+
+    function initChatTextareas() {
+      document.addEventListener("input", (ev) => {
+        const ta = ev.target;
+        if (ta && ta.matches && ta.matches("textarea[data-chat-textarea]")) {
+          autoResizeTextarea(ta);
+        }
+      });
+
+      document.addEventListener("keydown", (ev) => {
+        const ta = ev.target;
+        if (!ta || !ta.matches || !ta.matches("textarea[data-chat-textarea]")) return;
+
+        if (ev.key === "Escape" && ta.hasAttribute("data-edit-textarea")) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          cancelEditUserMessage(ta);
+          return;
+        }
+
+        if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
+          ev.preventDefault();
+          const form = ta.closest("form");
+          if (!form) return;
+          if (ta.hasAttribute("required") && !ta.value.trim()) return;
+          if (typeof form.requestSubmit === "function") {
+            form.requestSubmit();
+          } else {
+            form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+          }
+        }
+      });
+    }
+
     function toggleAiSessionsDrawer(force) {
       const drawer = document.getElementById("ai-sessions-drawer");
       if (!drawer) return;
@@ -375,12 +504,20 @@
         const url = node.getAttribute("data-acp-stream-url");
         const target = node.querySelector("[data-stream-body]");
         const statusEl = node.querySelector("[data-stream-status]");
+        const stopBtn = node.querySelector("[data-stop-turn-btn]");
         if (!url || !target) return;
 
         let buffer = "";
         const es = new EventSource(url);
+        syncComposerStopBar();
 
         const getChatLog = () => node.closest("#ai-chat-log");
+
+        const finishStreamUi = () => {
+          if (statusEl) statusEl.remove();
+          if (stopBtn) stopBtn.remove();
+          syncComposerStopBar();
+        };
 
         es.addEventListener("status", (ev) => {
           try {
@@ -425,7 +562,7 @@
               if (quoteBtn) quoteBtn.classList.remove("hidden");
             }
           } catch (_) {}
-          if (statusEl) statusEl.remove();
+          finishStreamUi();
           es.close();
           if (stick) scrollChatToBottom(log);
         });
@@ -437,7 +574,7 @@
             const data = JSON.parse(ev.data);
             target.innerHTML = '<div class="alert alert-error text-sm py-2 break-words">' + (data.error || "Ошибка ACP") + "</div>";
           } catch (_) {}
-          if (statusEl) statusEl.remove();
+          finishStreamUi();
           es.close();
           if (stick) scrollChatToBottom(log);
         });
@@ -445,7 +582,9 @@
         es.onerror = () => {
           if (es.readyState === EventSource.CLOSED) return;
           if (statusEl) statusEl.textContent = "Соединение прервано";
+          if (stopBtn) stopBtn.remove();
           es.close();
+          syncComposerStopBar();
         };
       });
     }
@@ -612,6 +751,9 @@
 
       document.addEventListener("keydown", (ev) => {
         if (ev.key === "Escape") {
+          if (ev.target && ev.target.hasAttribute && ev.target.hasAttribute("data-edit-textarea")) {
+            return;
+          }
           hidePopover();
           hideFab();
           if (document.body.classList.contains("ai-expanded")) {
@@ -632,6 +774,8 @@
       highlightCodeBlocks(document);
       initNotesAskSelection();
       initAiChatQuoteSelection();
+      initChatTextareas();
+      syncComposerStopBar();
     });
     document.body.addEventListener("htmx:beforeSwap", (ev) => {
       const target = ev.detail && ev.detail.target;
@@ -644,6 +788,7 @@
     document.body.addEventListener("htmx:afterSwap", (ev) => {
       initAcpStreams(ev.target);
       highlightCodeBlocks(ev.target);
+      syncComposerStopBar();
       if (pendingChatAutoScroll) {
         pendingChatAutoScroll = false;
         const log = document.getElementById("ai-chat-log");

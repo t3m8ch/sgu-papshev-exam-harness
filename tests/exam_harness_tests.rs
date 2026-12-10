@@ -679,6 +679,97 @@ done
     assert_eq!(msgs.last().unwrap().content, "Восстановлено с историей");
 }
 
+#[laravel::test(app = test_app)]
+async fn test_acp_turn_cancellation_saves_partial_and_stops_immediately() {
+    let slow_script = r#"
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  case "$line" in
+    *'"initialize"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"agentInfo":{"name":"Mock ACP","version":"0.0.3"}}}\n' "$id"
+      ;;
+    *'"session/new"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"cancel-sess-1"}}\n' "$id"
+      ;;
+    *'"session/prompt"'*)
+      printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"cancel-sess-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Частичный ответ"}}}}\n'
+      ;;
+    *'"session/cancel"'*)
+      exit 0
+      ;;
+  esac
+done
+"#;
+
+    let mgr = Arc::new(AcpManager::new(AcpConfig {
+        command: "sh".to_string(),
+        args: vec!["-c".to_string(), slow_script.to_string()],
+        cwd: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+    }));
+    let turns = Arc::new(TurnRegistry::default());
+
+    let local_sess = repo::create_acp_session(
+        "local-cancel-1",
+        6,
+        None,
+        TutorMode::Ask.as_str(),
+        None,
+    )
+    .await
+    .unwrap();
+
+    spawn_acp_turn(
+        Arc::clone(&mgr),
+        Arc::clone(&turns),
+        "turn-cancel-1".to_string(),
+        local_sess.id.clone(),
+        None,
+        "Расскажи длинно".to_string(),
+        None,
+        6,
+        false,
+    );
+
+    // Wait until partial chunk arrives
+    let mut got_partial = false;
+    for _ in 0..40 {
+        if let Some((snap, _)) = turns.snapshot("turn-cancel-1")
+            && snap.raw_text.contains("Частичный ответ")
+        {
+            got_partial = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(got_partial, "did not receive initial partial chunk");
+
+    // Cancel the active turn
+    if let Some(Some(acp_sid)) = turns.cancel_turn("turn-cancel-1") {
+        mgr.cancel_session(&acp_sid).await;
+    }
+
+    let mut done = false;
+    for _ in 0..40 {
+        if let Some((snap, _)) = turns.snapshot("turn-cancel-1")
+            && snap.status == TurnStatus::Done
+        {
+            assert!(snap.raw_text.contains("Частичный ответ"));
+            assert!(snap.raw_text.contains("Генерация остановлена"));
+            assert!(snap.message_id.unwrap_or(0) > 0);
+            done = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(done, "cancelled turn did not finish cleanly");
+
+    let saved = repo::list_acp_messages("local-cancel-1").await.unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].role, "assistant");
+    assert!(saved[0].content.contains("Частичный ответ"));
+    assert!(saved[0].content.contains("Генерация остановлена"));
+}
+
 #[test]
 fn test_ask_prompt_and_quote_roundtrip() {
     let encoded = encode_user_message_with_quote(Some("Цитата из билета"), "Что это значит?");
@@ -822,17 +913,53 @@ async fn test_http_routes_and_htmx_familiarity_update(app: Application) {
         .await
         .assert_ok()
         .assert_see("Раскрой пункт 1 подробнее")
+        .assert_see("Редактировать")
+        .assert_see_html(r#"id="ai-reply-input""#)
+        .assert_see_html("data-chat-textarea")
         .assert_see_html(&format!(r#"onclick="jumpToAiMessage({})""#, ai_msg.id));
 
-    // Explicitly deleting from the chat list permanently removes it
+    // Edit the first user message: old AI reply and later messages are truncated and a fresh turn starts
+    let first_user_msg = repo::list_acp_messages(&sid)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|m| m.role == "user")
+        .unwrap();
+    app.post(&format!("/ai/sessions/{sid}/messages/{}/edit", first_user_msg.id))
+        .header("sec-fetch-site", "same-origin")
+        .form(&[("message", "Обновлённый вопрос про клиент-сервер")])
+        .await
+        .assert_ok()
+        .assert_see("Обновлённый вопрос про клиент-сервер")
+        .assert_see("Файл-серверные — программные компоненты взаимодействуют с данными")
+        .assert_see("■ Стоп")
+        .assert_see_html("data-acp-stream-url=")
+        .assert_dont_see("Раскрой пункт 1 подробнее");
+
+    // Cancel endpoint responds cleanly
+    app.post("/ai/turns/nonexistent-turn/cancel")
+        .header("sec-fetch-site", "same-origin")
+        .await
+        .assert_ok()
+        .assert_json_path("ok", true);
+
+    // Start mode endpoint (4 mode buttons) renders cleanly with summaries
+    app.post("/questions/1/ai/start")
+        .header("sec-fetch-site", "same-origin")
+        .form(&[("mode", "explain_surface"), ("subquestion_id", "")])
+        .await
+        .assert_ok()
+        .assert_see("Чаты (2)")
+        .assert_see("■ Стоп");
+
+    // Explicitly deleting from the chat list permanently removes the edited session
     app.post(&format!("/questions/1/ai/session/{sid}/delete"))
         .header("sec-fetch-site", "same-origin")
         .await
         .assert_ok()
         .assert_see("Спросить агента")
-        .assert_dont_see("В чём главное отличие от клиент-серверных?");
+        .assert_dont_see("Обновлённый вопрос про клиент-сервер");
 
-    assert!(repo::list_acp_sessions_for_question(1).await.unwrap().is_empty());
     assert!(repo::list_acp_messages(&sid).await.unwrap().is_empty());
 
     app.get("/tickets")

@@ -428,7 +428,7 @@ body.ai-expanded #ai-panel .chat-bubble {
 
 body.ai-expanded #ai-panel #ai-reply-form .ai-reply-row {
   flex-direction: row;
-  align-items: center;
+  align-items: flex-end;
 }
 
 body.ai-expanded #ai-panel #ai-reply-form .ai-reply-row button[type="submit"] {

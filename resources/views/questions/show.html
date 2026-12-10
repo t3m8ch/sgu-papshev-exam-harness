@@ -107,12 +107,13 @@
   ></blockquote>
 
   <form id="notes-ask-form" class="space-y-2.5">
-    <input
+    <textarea
       id="notes-ask-input"
-      type="text"
-      placeholder="Что объяснить или уточнить?"
-      class="input input-sm input-bordered w-full bg-base-100 text-sm"
-    />
+      rows="1"
+      data-chat-textarea
+      placeholder="Что объяснить или уточнить? (Shift+Enter — новая строка)"
+      class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-sm leading-snug min-h-[2.25rem] max-h-36 resize-none py-1.5"
+    ></textarea>
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap gap-1.5">
         <button

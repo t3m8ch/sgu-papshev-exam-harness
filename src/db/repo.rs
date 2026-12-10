@@ -376,3 +376,59 @@ pub async fn delete_acp_session(question_id: i64, session_id: &str) -> laravel::
     })
     .await
 }
+
+pub async fn edit_acp_user_message_and_truncate(
+    session_id: &str,
+    message_id: i64,
+    new_content: &str,
+) -> laravel::Result<Option<AcpMessageRow>> {
+    let now_str = Utc::now().to_rfc3339();
+    let session_id_owned = session_id.to_string();
+    let new_content_owned = new_content.to_string();
+
+    db::transaction(async move |tx| {
+        let existing: Option<AcpMessageRow> = db::query!(
+            tx,
+            "SELECT id, session_id, role, content, created_at
+             FROM acp_messages
+             WHERE id = {message_id} AND session_id = {session_id_owned} AND role = 'user'"
+        )
+        .select_one_as()
+        .await?;
+
+        let Some(mut row) = existing else {
+            return Ok(None);
+        };
+
+        db::query!(
+            tx,
+            "UPDATE acp_messages
+             SET content = {new_content_owned}
+             WHERE id = {message_id} AND session_id = {session_id_owned}"
+        )
+        .update()
+        .await?;
+
+        db::query!(
+            tx,
+            "DELETE FROM acp_messages
+             WHERE session_id = {session_id_owned} AND id > {message_id}"
+        )
+        .delete()
+        .await?;
+
+        // Reset external ACP session ID so the regenerated response uses the edited history cleanly
+        db::query!(
+            tx,
+            "UPDATE acp_sessions
+             SET acp_session_id = NULL, updated_at = {now_str}
+             WHERE id = {session_id_owned}"
+        )
+        .update()
+        .await?;
+
+        row.content = new_content_owned;
+        Ok(Some(row))
+    })
+    .await
+}

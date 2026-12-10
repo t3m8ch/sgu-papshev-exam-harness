@@ -12,8 +12,8 @@ use tokio::sync::{Mutex, mpsc, oneshot};
 
 use crate::acp::protocol::{
     AcpStatus, StreamEvent, build_initialize_request, build_permission_response,
-    build_session_load_request, build_session_new_request, build_session_prompt_request,
-    parse_session_update,
+    build_session_cancel_notification, build_session_load_request, build_session_new_request,
+    build_session_prompt_request, parse_session_update,
 };
 
 #[derive(Debug, Clone)]
@@ -374,6 +374,18 @@ impl AcpManager {
             .expect("loaded_sessions lock")
             .insert(sid);
         Ok(())
+    }
+
+    pub async fn cancel_session(&self, acp_session_id: &str) {
+        let conn_opt = self.conn.lock().expect("conn lock").clone();
+        if let Some(proc) = conn_opt
+            && !proc.is_closed()
+        {
+            let payload = build_session_cancel_notification(acp_session_id);
+            if let Ok(line) = serde_json::to_string(&payload) {
+                let _ = proc.writer_tx.send(line);
+            }
+        }
     }
 
     pub async fn send_prompt(

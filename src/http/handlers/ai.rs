@@ -9,8 +9,8 @@ use uuid::Uuid;
 use crate::acp::client::AcpManager;
 use crate::acp::prompts::{
     TutorMode, build_ask_followup_prompt, build_ask_prompt, build_followup_prompt,
-    build_initial_prompt, build_recovery_prompt, encode_user_message_with_quote,
-    encode_user_message_with_quote_ref,
+    build_initial_prompt, build_recovery_prompt, decode_user_message_meta,
+    encode_user_message_with_quote, encode_user_message_with_quote_ref,
 };
 use crate::acp::protocol::AcpStatus;
 use crate::acp::turns::{TurnRegistry, spawn_acp_turn, sse_for_turn};
@@ -37,6 +37,11 @@ pub struct SendMessageInput {
     pub message: Option<String>,
     pub quote: Option<String>,
     pub quote_msg_id: Option<String>,
+}
+
+#[laravel::input]
+pub struct EditMessageInput {
+    pub message: Option<String>,
 }
 
 pub async fn status(acp: Inject<AcpManager>) -> laravel::Result<View> {
@@ -407,8 +412,109 @@ pub async fn send_message(
     Ok(view(
         "partials.ai_turn",
         data! {
+            session_id => session.id,
             user_message => rendered_user,
             turn_id,
+        },
+    ))
+}
+
+pub async fn edit_message(
+    Params((session_id, message_id)): Params<(String, i64)>,
+    acp: Inject<AcpManager>,
+    turns: Inject<TurnRegistry>,
+    request: Request,
+) -> laravel::Result<View> {
+    let input: EditMessageInput = request.parse()?;
+    let new_text = input
+        .message
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_abort(422)?
+        .to_string();
+
+    let session = repo::get_acp_session(&session_id).await?.or_abort(404)?;
+    let question = repo::get_question_with_subs(session.question_id)
+        .await?
+        .or_abort(404)?;
+
+    // Stop any currently streaming turn in this session before truncating and regenerating
+    for active_acp_sid in turns.cancel_session_turns(&session.id) {
+        acp.cancel_session(&active_acp_sid).await;
+    }
+    if let Some(ref old_acp_sid) = session.acp_session_id {
+        acp.invalidate_session(old_acp_sid).await;
+    }
+
+    let existing_messages = repo::list_acp_messages(&session.id).await?;
+    let target_msg = existing_messages
+        .iter()
+        .find(|m| m.id == message_id && m.role == "user")
+        .or_abort(404)?;
+
+    let decoded_orig = decode_user_message_meta(&target_msg.content);
+    let orig_quote = decoded_orig.quote.as_deref();
+    let new_stored =
+        encode_user_message_with_quote_ref(orig_quote, decoded_orig.quote_msg_id, &new_text);
+
+    let prior_messages: Vec<_> = existing_messages
+        .iter()
+        .filter(|m| m.id < message_id)
+        .cloned()
+        .collect();
+
+    repo::edit_acp_user_message_and_truncate(&session.id, message_id, &new_stored)
+        .await?
+        .or_abort(404)?;
+
+    let mode = TutorMode::from_param(&session.mode);
+    let target_sub = session
+        .subquestion_id
+        .as_deref()
+        .and_then(|sid| question.subquestions.iter().find(|s| s.id == sid));
+    let all_questions = repo::list_questions_with_subs().await?;
+    let base_path = laravel::config().app.base_path.clone();
+    let notes_text =
+        extract_question_notes_text(&question.title, &question.source_files, &base_path);
+
+    let prompt_text = build_recovery_prompt(
+        &question,
+        target_sub,
+        mode,
+        &notes_text,
+        &all_questions,
+        &prior_messages,
+        &new_text,
+        orig_quote,
+    );
+
+    let turn_id = Uuid::new_v4().to_string();
+    spawn_acp_turn(
+        Arc::from(acp),
+        Arc::from(turns),
+        turn_id.clone(),
+        session.id.clone(),
+        None,
+        prompt_text,
+        None,
+        question.id,
+        false,
+    );
+
+    let updated_session = repo::get_acp_session(&session.id).await?.or_abort(404)?;
+    let sessions = repo::list_acp_session_summaries_for_question(question.id).await?;
+    let ai_messages = render_ai_messages(repo::list_acp_messages(&session.id).await?);
+
+    Ok(view(
+        "partials.ai_panel",
+        data! {
+            question,
+            sessions,
+            active_session => Some(updated_session),
+            ai_messages,
+            active_turn_id => Some(turn_id),
+            selected_sub => session.subquestion_id.as_deref().unwrap_or(""),
         },
     ))
 }
@@ -418,4 +524,15 @@ pub async fn stream_turn(
     turns: Inject<TurnRegistry>,
 ) -> EventStream {
     sse_for_turn(Arc::from(turns), turn_id)
+}
+
+pub async fn cancel_turn(
+    Params(turn_id): Params<String>,
+    acp: Inject<AcpManager>,
+    turns: Inject<TurnRegistry>,
+) -> laravel::Result<laravel::http::Json<serde_json::Value>> {
+    if let Some(Some(acp_sid)) = turns.cancel_turn(&turn_id) {
+        acp.cancel_session(&acp_sid).await;
+    }
+    Ok(laravel::http::Json(serde_json::json!({ "ok": true })))
 }

@@ -154,7 +154,23 @@
     {% else %}
       {% for msg in ai_messages %}
         {% if msg.role == 'user' %}
-          <div class="chat chat-end">
+          <div
+            class="chat chat-end"
+            data-user-msg-id="{{ msg.id }}"
+            {% if active_session %}data-session-id="{{ active_session.id }}"{% endif %}
+          >
+            {% if active_session %}
+              <div class="chat-header text-xs opacity-65 mb-1 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onclick="openEditUserMessage(this)"
+                  class="btn btn-ghost btn-xs h-5 min-h-0 px-1.5 text-[11px] font-normal opacity-75 hover:opacity-100"
+                  title="Редактировать вопрос и перегенерировать ответ"
+                >
+                  Редактировать
+                </button>
+              </div>
+            {% endif %}
             <div class="chat-bubble chat-bubble-primary text-sm leading-relaxed space-y-2 max-w-full break-words">
               {% if msg.quote %}
                 {% if msg.quote_msg_id %}
@@ -172,7 +188,38 @@
                   <blockquote class="border-l-2 border-primary-content/60 pl-2.5 text-xs opacity-90 italic line-clamp-4 whitespace-pre-wrap">{{ msg.quote }}</blockquote>
                 {% endif %}
               {% endif %}
-              <div class="whitespace-pre-wrap">{{ msg.content }}</div>
+              <div data-user-msg-display class="whitespace-pre-wrap">{{ msg.content }}</div>
+              {% if active_session %}
+                <textarea data-user-msg-source hidden>{{ msg.content }}</textarea>
+                <form
+                  data-user-msg-edit-form
+                  hx-post="/ai/sessions/{{ active_session.id }}/messages/{{ msg.id }}/edit"
+                  hx-target="#ai-panel"
+                  hx-swap="outerHTML"
+                  class="hidden space-y-2 min-w-[220px]"
+                >
+                  <textarea
+                    name="message"
+                    rows="2"
+                    required
+                    data-chat-textarea
+                    data-edit-textarea
+                    class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-base-content text-sm leading-snug max-h-40 resize-none"
+                  ></textarea>
+                  <div class="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onclick="cancelEditUserMessage(this)"
+                      class="btn btn-xs btn-ghost text-primary-content/85 hover:text-primary-content"
+                    >
+                      Отмена
+                    </button>
+                    <button type="submit" class="btn btn-xs bg-base-100 text-base-content border-0 hover:bg-base-200">
+                      Сохранить
+                    </button>
+                  </div>
+                </form>
+              {% endif %}
             </div>
           </div>
         {% elif msg.role == 'error' %}
@@ -209,12 +256,26 @@
     {% endif %}
 
     {% if active_turn_id %}
-      <div class="chat chat-start" data-acp-stream-url="/ai/turns/{{ active_turn_id }}/stream">
+      <div
+        class="chat chat-start"
+        data-turn-id="{{ active_turn_id }}"
+        data-acp-stream-url="/ai/turns/{{ active_turn_id }}/stream"
+      >
         <div class="chat-header text-xs opacity-65 mb-1 flex items-center gap-1.5">
           <span>Antigravity ACP</span>
           <span data-stream-status class="badge badge-xs badge-ghost">
             <span class="loading loading-dots loading-xs mr-1"></span>думает…
           </span>
+          <button
+            type="button"
+            data-stop-turn-btn
+            data-turn-id="{{ active_turn_id }}"
+            onclick="stopAcpTurn(this)"
+            class="btn btn-xs btn-error btn-soft h-5 min-h-0 px-2 text-[11px] font-medium"
+            title="Остановить генерацию ответа"
+          >
+            ■ Стоп
+          </button>
           <button
             type="button"
             data-quote-ai-btn
@@ -243,6 +304,23 @@
     {% endif %}
   </div>
 
+  <!-- Панель остановки активной генерации -->
+  <div
+    id="ai-stop-bar"
+    class="{% if not active_turn_id %}hidden {% endif %}flex items-center justify-between gap-2 rounded-lg border border-error/30 bg-error/10 px-3 py-1.5 text-xs"
+  >
+    <span class="opacity-85">ИИ формирует ответ…</span>
+    <button
+      id="ai-stop-bar-btn"
+      type="button"
+      data-turn-id="{{ active_turn_id | default('') }}"
+      onclick="stopAcpTurn(this)"
+      class="btn btn-xs btn-error"
+    >
+      ■ Остановить
+    </button>
+  </div>
+
   <!-- Поле для свободного вопроса по билету или продолжения диалога -->
   {% if active_session %}
     <form
@@ -250,7 +328,7 @@
       hx-post="/ai/sessions/{{ active_session.id }}/messages"
       hx-target="#ai-chat-log"
       hx-swap="beforeend"
-      hx-on::after-request="if(event.detail.successful){ this.reset(); clearReplyQuote(); }"
+      hx-on::after-request="if(event.detail.successful){ this.reset(); clearReplyQuote(); resetChatTextarea(this); }"
       class="flex flex-col gap-2 pt-2 border-t border-base-300/70"
     >
       <div
@@ -273,14 +351,15 @@
       <input type="hidden" name="quote" id="ai-reply-quote-input" value="" />
       <input type="hidden" name="quote_msg_id" id="ai-reply-quote-msg-id" value="" />
       <div class="ai-reply-row flex flex-col gap-2 w-full">
-        <input
+        <textarea
           id="ai-reply-input"
-          type="text"
           name="message"
+          rows="1"
           required
-          placeholder="Ваш ответ или вопрос по билету…"
-          class="input input-sm input-bordered w-full bg-base-100 text-sm"
-        />
+          data-chat-textarea
+          placeholder="Ваш ответ или вопрос… (Shift+Enter — новая строка)"
+          class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-sm leading-snug min-h-[2.25rem] max-h-40 resize-none py-1.5"
+        ></textarea>
         <button type="submit" class="btn btn-sm btn-primary w-full">Отправить</button>
       </div>
     </form>
@@ -293,14 +372,15 @@
       class="flex flex-col gap-2 pt-2 border-t border-base-300/70"
     >
       <div class="ai-reply-row flex flex-col gap-2 w-full">
-        <input
+        <textarea
           id="ai-reply-input"
-          type="text"
           name="message"
+          rows="1"
           required
-          placeholder="Задать вопрос по этому билету…"
-          class="input input-sm input-bordered w-full bg-base-100 text-sm"
-        />
+          data-chat-textarea
+          placeholder="Задать вопрос по билету… (Shift+Enter — новая строка)"
+          class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-sm leading-snug min-h-[2.25rem] max-h-40 resize-none py-1.5"
+        ></textarea>
         <button type="submit" class="btn btn-sm btn-primary w-full">Спросить агента</button>
       </div>
     </form>

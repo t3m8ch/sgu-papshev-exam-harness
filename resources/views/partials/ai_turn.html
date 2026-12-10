@@ -1,4 +1,18 @@
-<div class="chat chat-end">
+<div
+  class="chat chat-end"
+  data-user-msg-id="{{ user_message.id }}"
+  data-session-id="{{ session_id }}"
+>
+  <div class="chat-header text-xs opacity-65 mb-1 flex items-center gap-1.5">
+    <button
+      type="button"
+      onclick="openEditUserMessage(this)"
+      class="btn btn-ghost btn-xs h-5 min-h-0 px-1.5 text-[11px] font-normal opacity-75 hover:opacity-100"
+      title="Редактировать вопрос и перегенерировать ответ"
+    >
+      Редактировать
+    </button>
+  </div>
   <div class="chat-bubble chat-bubble-primary text-sm leading-relaxed space-y-2 max-w-full break-words">
     {% if user_message.quote %}
       {% if user_message.quote_msg_id %}
@@ -16,16 +30,59 @@
         <blockquote class="border-l-2 border-primary-content/60 pl-2.5 text-xs opacity-90 italic line-clamp-4 whitespace-pre-wrap">{{ user_message.quote }}</blockquote>
       {% endif %}
     {% endif %}
-    <div class="whitespace-pre-wrap">{{ user_message.content }}</div>
+    <div data-user-msg-display class="whitespace-pre-wrap">{{ user_message.content }}</div>
+    <textarea data-user-msg-source hidden>{{ user_message.content }}</textarea>
+    <form
+      data-user-msg-edit-form
+      hx-post="/ai/sessions/{{ session_id }}/messages/{{ user_message.id }}/edit"
+      hx-target="#ai-panel"
+      hx-swap="outerHTML"
+      class="hidden space-y-2 min-w-[220px]"
+    >
+      <textarea
+        name="message"
+        rows="2"
+        required
+        data-chat-textarea
+        data-edit-textarea
+        class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-base-content text-sm leading-snug max-h-40 resize-none"
+      ></textarea>
+      <div class="flex items-center justify-end gap-1.5">
+        <button
+          type="button"
+          onclick="cancelEditUserMessage(this)"
+          class="btn btn-xs btn-ghost text-primary-content/85 hover:text-primary-content"
+        >
+          Отмена
+        </button>
+        <button type="submit" class="btn btn-xs bg-base-100 text-base-content border-0 hover:bg-base-200">
+          Сохранить
+        </button>
+      </div>
+    </form>
   </div>
 </div>
 
-<div class="chat chat-start" data-acp-stream-url="/ai/turns/{{ turn_id }}/stream">
+<div
+  class="chat chat-start"
+  data-turn-id="{{ turn_id }}"
+  data-acp-stream-url="/ai/turns/{{ turn_id }}/stream"
+>
   <div class="chat-header text-xs opacity-65 mb-1 flex items-center gap-1.5">
     <span>Antigravity ACP</span>
     <span data-stream-status class="badge badge-xs badge-ghost">
       <span class="loading loading-dots loading-xs mr-1"></span>думает…
     </span>
+    <button
+      type="button"
+      data-stop-turn-btn
+      data-turn-id="{{ turn_id }}"
+      onclick="stopAcpTurn(this)"
+      class="btn btn-xs btn-error btn-soft h-5 min-h-0 px-2 text-[11px] font-medium"
+      title="Остановить генерацию ответа"
+    >
+      ■ Стоп
+    </button>
     <button
       type="button"
       data-quote-ai-btn

@@ -80,6 +80,16 @@ pub fn build_session_prompt_request(id: u64, session_id: &str, text: &str) -> Va
     })
 }
 
+pub fn build_session_cancel_notification(session_id: &str) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "method": "session/cancel",
+        "params": {
+            "sessionId": session_id
+        }
+    })
+}
+
 fn extract_text_content(update: &Value) -> String {
     let Some(content) = update.get("content") else {
         return String::new();

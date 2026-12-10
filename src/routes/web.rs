@@ -26,7 +26,9 @@ pub fn routes(route: &mut Router) {
     route.post("/questions/{id}/ai/session/{session_id}/clear", ai::clear_session);
     route.post("/questions/{id}/ai/session/{session_id}/delete", ai::delete_session);
     route.post("/ai/sessions/{session_id}/messages", ai::send_message);
+    route.post("/ai/sessions/{session_id}/messages/{message_id}/edit", ai::edit_message);
     route.get("/ai/turns/{turn_id}/stream", ai::stream_turn);
+    route.post("/ai/turns/{turn_id}/cancel", ai::cancel_turn);
 
     // Export & reset
     route.get("/export/familiarity.json", settings::export_familiarity);

@@ -33,6 +33,10 @@ pub struct TurnSnapshot {
 struct TurnState {
     snapshot: TurnSnapshot,
     notify: Arc<Notify>,
+    cancel_notify: Arc<Notify>,
+    cancelled: bool,
+    local_session_id: String,
+    acp_session_id: Option<String>,
 }
 
 #[derive(Default)]
@@ -47,7 +51,7 @@ impl std::fmt::Debug for TurnRegistry {
 }
 
 impl TurnRegistry {
-    pub fn create_turn(&self, turn_id: &str) {
+    pub fn create_turn(&self, turn_id: &str, local_session_id: &str) {
         let mut guard = self.turns.lock().expect("turns lock");
         guard.insert(
             turn_id.to_string(),
@@ -62,8 +66,56 @@ impl TurnRegistry {
                     error: None,
                 },
                 notify: Arc::new(Notify::new()),
+                cancel_notify: Arc::new(Notify::new()),
+                cancelled: false,
+                local_session_id: local_session_id.to_string(),
+                acp_session_id: None,
             },
         );
+    }
+
+    pub fn cancel_handle(&self, turn_id: &str) -> Option<Arc<Notify>> {
+        let guard = self.turns.lock().expect("turns lock");
+        guard.get(turn_id).map(|s| Arc::clone(&s.cancel_notify))
+    }
+
+    pub fn is_cancelled(&self, turn_id: &str) -> bool {
+        let guard = self.turns.lock().expect("turns lock");
+        guard.get(turn_id).is_some_and(|s| s.cancelled)
+    }
+
+    pub fn set_acp_session_id(&self, turn_id: &str, acp_session_id: &str) {
+        let mut guard = self.turns.lock().expect("turns lock");
+        if let Some(state) = guard.get_mut(turn_id) {
+            state.acp_session_id = Some(acp_session_id.to_string());
+        }
+    }
+
+    /// Marks the turn cancelled, wakes any awaiting task, and returns the attached ACP session ID (if any).
+    pub fn cancel_turn(&self, turn_id: &str) -> Option<Option<String>> {
+        let mut guard = self.turns.lock().expect("turns lock");
+        let state = guard.get_mut(turn_id)?;
+        state.cancelled = true;
+        state.cancel_notify.notify_waiters();
+        Some(state.acp_session_id.clone())
+    }
+
+    /// Cancels all currently streaming turns for a given local session ID and returns their ACP session IDs.
+    pub fn cancel_session_turns(&self, local_session_id: &str) -> Vec<String> {
+        let mut guard = self.turns.lock().expect("turns lock");
+        let mut acp_sids = Vec::new();
+        for state in guard.values_mut() {
+            if state.local_session_id == local_session_id
+                && state.snapshot.status == TurnStatus::Streaming
+            {
+                state.cancelled = true;
+                state.cancel_notify.notify_waiters();
+                if let Some(ref sid) = state.acp_session_id {
+                    acp_sids.push(sid.clone());
+                }
+            }
+        }
+        acp_sids
     }
 
     pub fn append_chunk(&self, turn_id: &str, chunk: &str) {
@@ -90,10 +142,17 @@ impl TurnRegistry {
         }
     }
 
-    pub fn mark_done(&self, turn_id: &str, final_html: String, message_id: Option<i64>) {
+    pub fn mark_done(
+        &self,
+        turn_id: &str,
+        final_markdown: String,
+        final_html: String,
+        message_id: Option<i64>,
+    ) {
         let mut guard = self.turns.lock().expect("turns lock");
         if let Some(state) = guard.get_mut(turn_id) {
             state.snapshot.status = TurnStatus::Done;
+            state.snapshot.raw_text = final_markdown;
             state.snapshot.final_html = Some(final_html);
             state.snapshot.message_id = message_id;
             state.notify.notify_waiters();
@@ -149,9 +208,47 @@ pub fn spawn_acp_turn(
     question_id: i64,
     record_study_event: bool,
 ) {
-    turns.create_turn(&turn_id);
+    turns.create_turn(&turn_id, &local_session_id);
+    let cancel_notify = turns
+        .cancel_handle(&turn_id)
+        .unwrap_or_else(|| Arc::new(Notify::new()));
 
     laravel::task::spawn(async move {
+        let finish_cancelled = |full_text: String,
+                                acp: Arc<AcpManager>,
+                                turns: Arc<TurnRegistry>,
+                                turn_id: String,
+                                local_session_id: String,
+                                acp_sid: Option<String>| async move {
+            if let Some(sid) = acp_sid {
+                acp.cancel_session(&sid).await;
+            }
+            let final_text = if full_text.trim().is_empty() {
+                "_(Генерация остановлена)_".to_string()
+            } else {
+                format!("{}\n\n_(Генерация остановлена)_", full_text.trim_end())
+            };
+            let saved_id = repo::append_acp_message(&local_session_id, "assistant", &final_text)
+                .await
+                .ok()
+                .map(|m| m.id);
+            let rendered = markdown_to_html(&final_text);
+            turns.mark_done(&turn_id, final_text, rendered, saved_id);
+        };
+
+        if turns.is_cancelled(&turn_id) {
+            finish_cancelled(
+                String::new(),
+                acp,
+                turns,
+                turn_id,
+                local_session_id,
+                existing_acp_session_id,
+            )
+            .await;
+            return;
+        }
+
         let (mut acp_sid, mut active_prompt, mut used_recovery) = match existing_acp_session_id {
             Some(sid) if !sid.is_empty() => {
                 if acp.is_session_loaded(&sid).await {
@@ -160,6 +257,18 @@ pub fn spawn_acp_turn(
                     match acp.load_session(&sid).await {
                         Ok(()) => (sid, prompt_text, false),
                         Err(load_err) => {
+                            if turns.is_cancelled(&turn_id) {
+                                finish_cancelled(
+                                    String::new(),
+                                    acp,
+                                    turns,
+                                    turn_id,
+                                    local_session_id,
+                                    None,
+                                )
+                                .await;
+                                return;
+                            }
                             tracing::info!(
                                 target: "acp::turns",
                                 "ACP session/load failed for {sid} ({load_err}); creating a fresh session with SQLite history"
@@ -205,7 +314,22 @@ pub fn spawn_acp_turn(
             },
         };
 
+        turns.set_acp_session_id(&turn_id, &acp_sid);
+        if turns.is_cancelled(&turn_id) {
+            finish_cancelled(
+                String::new(),
+                acp,
+                turns,
+                turn_id,
+                local_session_id,
+                Some(acp_sid),
+            )
+            .await;
+            return;
+        }
+
         loop {
+            turns.set_acp_session_id(&turn_id, &acp_sid);
             let mut rx: mpsc::UnboundedReceiver<StreamEvent> =
                 match acp.send_prompt(&acp_sid, active_prompt.clone()).await {
                     Ok(rx) => rx,
@@ -220,7 +344,45 @@ pub fn spawn_acp_turn(
             let mut full_text = String::new();
             let mut should_retry_with_new_session = false;
 
-            while let Some(ev) = rx.recv().await {
+            loop {
+                let notified = cancel_notify.notified();
+                tokio::pin!(notified);
+                if turns.is_cancelled(&turn_id) {
+                    drop(rx);
+                    finish_cancelled(
+                        full_text,
+                        acp,
+                        turns,
+                        turn_id,
+                        local_session_id,
+                        Some(acp_sid),
+                    )
+                    .await;
+                    return;
+                }
+
+                let next_ev = tokio::select! {
+                    biased;
+                    _ = &mut notified => {
+                        drop(rx);
+                        finish_cancelled(
+                            full_text,
+                            acp,
+                            turns,
+                            turn_id,
+                            local_session_id,
+                            Some(acp_sid),
+                        )
+                        .await;
+                        return;
+                    }
+                    ev = rx.recv() => ev,
+                };
+
+                let Some(ev) = next_ev else {
+                    break;
+                };
+
                 match ev {
                     StreamEvent::Chunk(chunk) => {
                         full_text.push_str(&chunk);
@@ -254,10 +416,22 @@ pub fn spawn_acp_turn(
                             .await;
                         }
                         let rendered = markdown_to_html(&final_text);
-                        turns.mark_done(&turn_id, rendered, saved_id);
+                        turns.mark_done(&turn_id, final_text, rendered, saved_id);
                         return;
                     }
                     StreamEvent::Error(err) => {
+                        if turns.is_cancelled(&turn_id) {
+                            finish_cancelled(
+                                full_text,
+                                acp,
+                                turns,
+                                turn_id,
+                                local_session_id,
+                                Some(acp_sid),
+                            )
+                            .await;
+                            return;
+                        }
                         if full_text.is_empty()
                             && !used_recovery
                             && is_session_not_found_error(&err)
