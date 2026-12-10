@@ -1,6 +1,7 @@
 {% set p_mode = phase_mode | default("auto") %}
+{% set dom_id = "subq-" ~ (sub.id | replace(".", "-")) %}
 <div
-  id="subq-{{ sub.id }}"
+  id="{{ dom_id }}"
   class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border px-4 py-3 transition-colors {% if sub.familiarity == 2 %}border-emerald-500/35 bg-emerald-500/5{% elif sub.familiarity == 1 %}border-amber-500/35 bg-amber-500/5{% else %}border-base-300/80 bg-base-100{% endif %}"
 >
   <div class="flex items-start gap-3 min-w-0">
@@ -18,7 +19,7 @@
       type="button"
       hx-post="/subquestions/{{ sub.id }}/familiarity"
       hx-vals='{"level": 0, "context": "{{ context }}", "phase": "{{ p_mode }}"}'
-      hx-target="#subq-{{ sub.id }}"
+      hx-target="#{{ dom_id }}"
       hx-swap="outerHTML"
       class="btn btn-sm join-item {% if sub.familiarity == 0 %}btn-neutral{% else %}btn-ghost border border-base-300/80 opacity-70{% endif %}"
       title="0 — не знаком"
@@ -29,7 +30,7 @@
       type="button"
       hx-post="/subquestions/{{ sub.id }}/familiarity"
       hx-vals='{"level": 1, "context": "{{ context }}", "phase": "{{ p_mode }}"}'
-      hx-target="#subq-{{ sub.id }}"
+      hx-target="#{{ dom_id }}"
       hx-swap="outerHTML"
       class="btn btn-sm join-item {% if sub.familiarity == 1 %}btn-warning{% else %}btn-ghost border border-base-300/80 opacity-70{% endif %}"
       title="1 — поверхностно"
@@ -40,7 +41,7 @@
       type="button"
       hx-post="/subquestions/{{ sub.id }}/familiarity"
       hx-vals='{"level": 2, "context": "{{ context }}", "phase": "{{ p_mode }}"}'
-      hx-target="#subq-{{ sub.id }}"
+      hx-target="#{{ dom_id }}"
       hx-swap="outerHTML"
       class="btn btn-sm join-item {% if sub.familiarity == 2 %}btn-success{% else %}btn-ghost border border-base-300/80 opacity-70{% endif %}"
       title="2 — глубоко"
