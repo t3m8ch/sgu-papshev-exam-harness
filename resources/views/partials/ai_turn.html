@@ -1,16 +1,14 @@
 <div class="chat chat-end">
-  <div class="chat-header text-[11px] opacity-60 mb-0.5">Вы</div>
-  <div class="chat-bubble chat-bubble-primary text-sm whitespace-pre-wrap">{{ user_message.content }}</div>
+  <div class="chat-bubble chat-bubble-primary text-sm leading-relaxed whitespace-pre-wrap">{{ user_message.content }}</div>
 </div>
 
 <div class="chat chat-start" data-acp-stream-url="/ai/turns/{{ turn_id }}/stream">
-  <div class="chat-header text-[11px] opacity-60 mb-0.5 flex items-center gap-2">
-    <span>Antigravity ACP</span>
+  <div class="chat-header text-xs opacity-65 mb-1 flex items-center gap-1.5">
     <span data-stream-status class="badge badge-xs badge-ghost">
       <span class="loading loading-dots loading-xs mr-1"></span>думает…
     </span>
   </div>
   <div class="chat-bubble bg-base-200 text-base-content text-sm max-w-full" data-stream-body>
-    <span class="opacity-60 text-xs">Подключение к потоку ответа…</span>
+    <span class="opacity-60 text-xs">Подключение…</span>
   </div>
 </div>

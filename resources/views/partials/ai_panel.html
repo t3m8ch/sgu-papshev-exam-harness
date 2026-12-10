@@ -1,65 +1,52 @@
-<div id="ai-panel" class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-xs flex flex-col gap-3">
-  <div class="flex items-center justify-between gap-2">
-    <div>
-      <h3 class="font-display text-lg font-bold leading-tight">AI-тренажёр (ACP Antigravity)</h3>
-      <p class="text-[11px] opacity-65">Опирается на исходный конспект билета и статус подвопросов.</p>
-    </div>
+<div id="ai-panel" class="rounded-2xl border border-base-300/80 bg-base-100 p-4 shadow-xs flex flex-col gap-4">
+  <div>
+    <h3 class="font-display text-lg font-bold leading-snug">AI-тренажёр</h3>
+    <p class="text-xs opacity-65 mt-0.5">Antigravity ACP · по конспекту билета</p>
   </div>
 
-  <!-- Выбор подвопроса и режима -->
+  <!-- Выбор подвопроса и компактные кнопки режимов -->
   <form
     hx-post="/questions/{{ question.id }}/ai/start"
     hx-target="#ai-panel"
     hx-swap="outerHTML"
-    class="space-y-2.5 rounded-xl bg-base-200/70 p-3 border border-base-300/70"
+    class="space-y-2.5"
   >
-    <div>
-      <label class="text-[11px] font-semibold uppercase tracking-wider opacity-65 block mb-1">
-        Фокус тренировки
-      </label>
-      <select name="subquestion_id" class="select select-xs select-bordered w-full bg-base-100">
-        <option value="">Весь вопрос №{{ question.id }}</option>
-        {% for sub in question.subquestions %}
-          <option value="{{ sub.id }}" {% if selected_sub == sub.id %}selected{% endif %}>
-            {{ sub.id }} — {{ sub.title }}
-          </option>
-        {% endfor %}
-      </select>
-    </div>
+    <select name="subquestion_id" class="select select-sm select-bordered w-full bg-base-200/50 text-sm">
+      <option value="">Весь вопрос №{{ question.id }}</option>
+      {% for sub in question.subquestions %}
+        <option value="{{ sub.id }}" {% if selected_sub == sub.id %}selected{% endif %}>
+          {{ sub.id }} — {{ sub.title }}
+        </option>
+      {% endfor %}
+    </select>
 
-    <div class="grid grid-cols-2 gap-1.5">
-      <button type="submit" name="mode" value="explain_surface" class="btn btn-xs btn-warning btn-soft justify-start">
-        Объяснить (Ф1 · 2 мин)
+    <div class="flex flex-col gap-1.5">
+      <button type="submit" name="mode" value="explain_surface" class="btn btn-sm btn-warning btn-soft justify-start font-medium">
+        Краткое объяснение (Ф1)
       </button>
-      <button type="submit" name="mode" value="explain_deep" class="btn btn-xs btn-success btn-soft justify-start">
+      <button type="submit" name="mode" value="explain_deep" class="btn btn-sm btn-success btn-soft justify-start font-medium">
         Глубокий разбор (Ф2)
       </button>
-      <button type="submit" name="mode" value="quiz" class="btn btn-xs btn-primary btn-soft justify-start">
+      <button type="submit" name="mode" value="quiz" class="btn btn-sm btn-primary btn-soft justify-start font-medium">
         Проверить знания (Квиз)
       </button>
-      {% if not question.structure_deducible %}
-        <button type="submit" name="mode" value="structure_drill" class="btn btn-xs btn-secondary btn-soft justify-start">
-          Дрилл структуры
-        </button>
-      {% else %}
-        <button type="submit" name="mode" value="structure_drill" class="btn btn-xs btn-ghost border border-base-300 justify-start">
-          План ответа
-        </button>
-      {% endif %}
+      <button type="submit" name="mode" value="structure_drill" class="btn btn-sm btn-ghost border border-base-300 justify-start font-medium">
+        {% if not question.structure_deducible %}Дрилл структуры{% else %}План ответа{% endif %}
+      </button>
     </div>
   </form>
 
-  <!-- История сессий по этому вопросу -->
+  <!-- История сессий -->
   {% if sessions | length > 0 %}
-    <div class="flex flex-wrap items-center gap-1">
-      <span class="text-[11px] opacity-60 mr-1">Сессии:</span>
-      {% for sess in sessions %}
+    <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-base-300/60">
+      <span class="text-xs opacity-60">История:</span>
+      {% for sess in sessions[:5] %}
         <button
           type="button"
           hx-get="/questions/{{ question.id }}/ai/session/{{ sess.id }}"
           hx-target="#ai-panel"
           hx-swap="outerHTML"
-          class="btn btn-xs {% if active_session and active_session.id == sess.id %}btn-neutral{% else %}btn-ghost border border-base-300{% endif %}"
+          class="btn btn-xs {% if active_session and active_session.id == sess.id %}btn-neutral{% else %}btn-ghost border border-base-300/80{% endif %}"
         >
           {{ sess.mode }}
         </button>
@@ -68,23 +55,21 @@
   {% endif %}
 
   <!-- Чат -->
-  <div id="ai-chat-log" class="max-h-[480px] overflow-y-auto space-y-2.5 pr-1">
+  <div id="ai-chat-log" class="max-h-[460px] overflow-y-auto space-y-3 pr-1">
     {% if ai_messages | length == 0 %}
-      <div class="rounded-xl border border-dashed border-base-300 p-5 text-center text-xs opacity-70">
-        Выберите режим выше, чтобы запустить разбор или квиз через локальный <code>agy acp</code>.
+      <div class="rounded-xl bg-base-200/50 p-4 text-center text-sm opacity-70 leading-relaxed">
+        Выберите режим выше, чтобы начать разбор или квиз.
       </div>
     {% else %}
       {% for msg in ai_messages %}
         {% if msg.role == 'user' %}
           <div class="chat chat-end">
-            <div class="chat-header text-[11px] opacity-60 mb-0.5">Вы</div>
-            <div class="chat-bubble chat-bubble-primary text-sm whitespace-pre-wrap">{{ msg.content }}</div>
+            <div class="chat-bubble chat-bubble-primary text-sm leading-relaxed whitespace-pre-wrap">{{ msg.content }}</div>
           </div>
         {% elif msg.role == 'error' %}
-          <div class="alert alert-error text-xs py-2">{{ msg.content }}</div>
+          <div class="alert alert-error text-sm py-2.5">{{ msg.content }}</div>
         {% else %}
           <div class="chat chat-start">
-            <div class="chat-header text-[11px] opacity-60 mb-0.5">Antigravity ACP</div>
             <div class="chat-bubble bg-base-200 text-base-content text-sm max-w-full">
               {{ msg.html | safe }}
             </div>
@@ -95,36 +80,35 @@
 
     {% if active_turn_id %}
       <div class="chat chat-start" data-acp-stream-url="/ai/turns/{{ active_turn_id }}/stream">
-        <div class="chat-header text-[11px] opacity-60 mb-0.5 flex items-center gap-2">
-          <span>Antigravity ACP</span>
+        <div class="chat-header text-xs opacity-65 mb-1 flex items-center gap-1.5">
           <span data-stream-status class="badge badge-xs badge-ghost">
             <span class="loading loading-dots loading-xs mr-1"></span>думает…
           </span>
         </div>
         <div class="chat-bubble bg-base-200 text-base-content text-sm max-w-full" data-stream-body>
-          <span class="opacity-60 text-xs">Подключение к потоку ответа…</span>
+          <span class="opacity-60 text-xs">Подключение…</span>
         </div>
       </div>
     {% endif %}
   </div>
 
-  <!-- Поле продолжения диалога -->
+  <!-- Поле ответа -->
   {% if active_session %}
     <form
       hx-post="/ai/sessions/{{ active_session.id }}/messages"
       hx-target="#ai-chat-log"
       hx-swap="beforeend"
       hx-on::after-request="if(event.detail.successful) this.reset()"
-      class="flex gap-2 pt-1 border-t border-base-300/70"
+      class="flex flex-col gap-2 pt-2 border-t border-base-300/70"
     >
       <input
         type="text"
         name="message"
         required
-        placeholder="Ваш ответ или уточняющий вопрос…"
-        class="input input-sm input-bordered flex-1 bg-base-100"
+        placeholder="Ваш ответ или вопрос…"
+        class="input input-sm input-bordered w-full bg-base-100 text-sm"
       />
-      <button type="submit" class="btn btn-sm btn-primary">Отправить</button>
+      <button type="submit" class="btn btn-sm btn-primary w-full">Отправить</button>
     </form>
   {% endif %}
 </div>

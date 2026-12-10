@@ -197,6 +197,7 @@ pub async fn show(
             selected_sub,
             context => "question",
             oob => false,
+            compact => true,
         },
     )
     .with_html("notes_html", Html::raw(notes_html)))
@@ -239,6 +240,7 @@ pub async fn update_familiarity(
             data! {
                 coverage => &coverage,
                 oob => true,
+                compact => ctx_str == "question",
             },
         )
         .render()?

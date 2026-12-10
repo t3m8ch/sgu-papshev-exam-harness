@@ -199,6 +199,7 @@ pub fn render_typst_to_html(typst_src: &str) -> String {
     let mut in_ul = false;
     let mut in_ol = false;
     let mut para_buf: Vec<String> = Vec::new();
+    let mut def_buf: Option<(String, Vec<String>)> = None;
     let mut last_caption: Option<String> = None;
 
     let flush_para = |buf: &mut Vec<String>, out: &mut String| {
@@ -208,6 +209,17 @@ pub fn render_typst_to_html(typst_src: &str) -> String {
             out.push_str(&format_inline(&joined));
             out.push_str("</p>\n");
             buf.clear();
+        }
+    };
+
+    let flush_def = |def: &mut Option<(String, Vec<String>)>, out: &mut String| {
+        if let Some((term, parts)) = def.take() {
+            let body = parts.join(" ");
+            out.push_str("<div class=\"typst-def\"><strong>");
+            out.push_str(&format_inline(&term));
+            out.push_str("</strong> — ");
+            out.push_str(&format_inline(&body));
+            out.push_str("</div>\n");
         }
     };
 
@@ -227,6 +239,7 @@ pub fn render_typst_to_html(typst_src: &str) -> String {
 
         if trimmed.is_empty() {
             flush_para(&mut para_buf, &mut html);
+            flush_def(&mut def_buf, &mut html);
             close_lists(&mut in_ul, &mut in_ol, &mut html);
             continue;
         }
@@ -238,6 +251,7 @@ pub fn render_typst_to_html(typst_src: &str) -> String {
 
         if RE_IMAGE.is_match(trimmed) {
             flush_para(&mut para_buf, &mut html);
+            flush_def(&mut def_buf, &mut html);
             close_lists(&mut in_ul, &mut in_ol, &mut html);
             for caps in RE_IMAGE.captures_iter(trimmed) {
                 if let Some(fname) = extract_image_filename(&caps[1]) {
@@ -248,7 +262,7 @@ pub fn render_typst_to_html(typst_src: &str) -> String {
                     ));
                     if let Some(cap) = last_caption.take() {
                         html.push_str(&format!(
-                            "<figcaption class=\"text-xs opacity-70 text-center mt-2\">{}</figcaption>",
+                            "<figcaption class=\"text-sm opacity-70 text-center mt-2.5\">{}</figcaption>",
                             format_inline(&cap)
                         ));
                     }
@@ -260,24 +274,44 @@ pub fn render_typst_to_html(typst_src: &str) -> String {
 
         if should_skip_layout_line(trimmed) {
             flush_para(&mut para_buf, &mut html);
+            flush_def(&mut def_buf, &mut html);
             continue;
+        }
+
+        // Typst definition list: `/ Term: description`
+        if let Some(rest) = trimmed.strip_prefix("/ ") {
+            flush_para(&mut para_buf, &mut html);
+            flush_def(&mut def_buf, &mut html);
+            close_lists(&mut in_ul, &mut in_ol, &mut html);
+            if let Some((term, desc)) = rest.split_once(':') {
+                let mut parts = Vec::new();
+                let d = desc.trim();
+                if !d.is_empty() {
+                    parts.push(d.to_string());
+                }
+                def_buf = Some((term.trim().to_string(), parts));
+                continue;
+            }
         }
 
         // Headings
         if let Some(rest) = trimmed.strip_prefix("==== ") {
             flush_para(&mut para_buf, &mut html);
+            flush_def(&mut def_buf, &mut html);
             close_lists(&mut in_ul, &mut in_ol, &mut html);
             html.push_str(&format!("<h5>{}</h5>\n", format_inline(rest)));
             continue;
         }
         if let Some(rest) = trimmed.strip_prefix("=== ") {
             flush_para(&mut para_buf, &mut html);
+            flush_def(&mut def_buf, &mut html);
             close_lists(&mut in_ul, &mut in_ol, &mut html);
             html.push_str(&format!("<h4>{}</h4>\n", format_inline(rest)));
             continue;
         }
         if let Some(rest) = trimmed.strip_prefix("== ") {
             flush_para(&mut para_buf, &mut html);
+            flush_def(&mut def_buf, &mut html);
             close_lists(&mut in_ul, &mut in_ol, &mut html);
             html.push_str(&format!("<h3>{}</h3>\n", format_inline(rest)));
             continue;
@@ -286,6 +320,7 @@ pub fn render_typst_to_html(typst_src: &str) -> String {
         // Lists
         if let Some(rest) = trimmed.strip_prefix("- ") {
             flush_para(&mut para_buf, &mut html);
+            flush_def(&mut def_buf, &mut html);
             if in_ol {
                 html.push_str("</ol>\n");
                 in_ol = false;
@@ -299,29 +334,35 @@ pub fn render_typst_to_html(typst_src: &str) -> String {
         }
         if let Some(rest) = trimmed.strip_prefix("+ ") {
             flush_para(&mut para_buf, &mut html);
+            flush_def(&mut def_buf, &mut html);
             if in_ul {
                 html.push_str("</ul>\n");
                 in_ul = false;
             }
             if !in_ol {
-                html.push_str("<ol class=\"list-decimal pl-6 mb-3\">\n");
+                html.push_str("<ol class=\"list-decimal pl-6 mb-4\">\n");
                 in_ol = true;
             }
             html.push_str(&format!("<li>{}</li>\n", format_inline(rest)));
             continue;
         }
 
-        // Continuation of list item or grid text `[...],`
+        // Continuation of definition or paragraph / grid text `[...],`
         let cleaned = trimmed
             .trim_start_matches('[')
             .trim_end_matches("],")
             .trim_end_matches(']');
         if !cleaned.is_empty() {
-            para_buf.push(cleaned.to_string());
+            if let Some((_, ref mut parts)) = def_buf {
+                parts.push(cleaned.to_string());
+            } else {
+                para_buf.push(cleaned.to_string());
+            }
         }
     }
 
     flush_para(&mut para_buf, &mut html);
+    flush_def(&mut def_buf, &mut html);
     close_lists(&mut in_ul, &mut in_ol, &mut html);
     html
 }

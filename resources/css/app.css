@@ -32,7 +32,7 @@
   --color-error-content: #fff1f2;
   --radius-selector: 0.5rem;
   --radius-field: 0.5rem;
-  --radius-box: 0.75rem;
+  --radius-box: 0.875rem;
   --border: 1px;
 }
 
@@ -42,9 +42,9 @@
   prefersdark: true;
   color-scheme: "dark";
   --color-base-100: #11161d;
-  --color-base-200: #18202a;
-  --color-base-300: #243040;
-  --color-base-content: #ece8df;
+  --color-base-200: #171f29;
+  --color-base-300: #253141;
+  --color-base-content: #ece9e1;
   --color-primary: #60a5fa;
   --color-primary-content: #0c1424;
   --color-secondary: #f59e0b;
@@ -63,7 +63,7 @@
   --color-error-content: #330510;
   --radius-selector: 0.5rem;
   --radius-field: 0.5rem;
-  --radius-box: 0.75rem;
+  --radius-box: 0.875rem;
   --border: 1px;
 }
 
@@ -74,17 +74,23 @@
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
+  html {
+    font-size: 16px;
+  }
+
   body {
     font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.6;
     background-image:
-      radial-gradient(circle at 12% 0%, color-mix(in oklab, var(--color-primary) 5%, transparent) 0%, transparent 45%),
-      radial-gradient(circle at 90% 10%, color-mix(in oklab, var(--color-warning) 6%, transparent) 0%, transparent 40%);
+      radial-gradient(circle at 12% 0%, color-mix(in oklab, var(--color-primary) 4%, transparent) 0%, transparent 45%),
+      radial-gradient(circle at 88% 8%, color-mix(in oklab, var(--color-warning) 4%, transparent) 0%, transparent 40%);
     min-height: 100vh;
   }
 
   h1, h2, .font-display {
     font-family: var(--font-display);
-    letter-spacing: -0.015em;
+    letter-spacing: -0.012em;
   }
 
   .tabular-nums, code, pre, .font-mono {
@@ -99,7 +105,7 @@
   width: 100%;
   overflow: hidden;
   border-radius: 9999px;
-  background: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+  background: color-mix(in oklab, var(--color-base-content) 11%, transparent);
 }
 
 .dual-fill-surf {
@@ -116,59 +122,81 @@
   transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Typst rendered notes styling */
+/* Typst rendered notes styling — comfortable editorial reading rhythm */
+.typst-notes {
+  font-size: 1.03rem;
+  line-height: 1.78;
+  max-width: 68ch;
+}
+
 .typst-notes h3 {
   font-family: var(--font-display);
-  font-size: 1.25rem;
+  font-size: 1.45rem;
   font-weight: 700;
-  margin-top: 1.25rem;
-  margin-bottom: 0.5rem;
-  padding-bottom: 0.25rem;
-  border-bottom: 1px solid color-mix(in oklab, var(--color-base-content) 12%, transparent);
+  line-height: 1.3;
+  margin-top: 2rem;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-base-content) 14%, transparent);
+}
+
+.typst-notes h3:first-child {
+  margin-top: 0;
 }
 
 .typst-notes h4 {
   font-weight: 700;
-  font-size: 1.05rem;
-  margin-top: 1rem;
-  margin-bottom: 0.35rem;
+  font-size: 1.15rem;
+  line-height: 1.35;
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
   color: var(--color-primary);
 }
 
 .typst-notes h5 {
   font-weight: 600;
-  font-size: 0.95rem;
-  margin-top: 0.75rem;
-  margin-bottom: 0.25rem;
+  font-size: 1.02rem;
+  margin-top: 1.15rem;
+  margin-bottom: 0.4rem;
 }
 
 .typst-notes p {
-  margin-bottom: 0.65rem;
-  line-height: 1.65;
+  margin-bottom: 0.9rem;
+}
+
+.typst-notes .typst-def {
+  margin: 1rem 0;
+  padding: 0.85rem 1.05rem;
+  border-left: 3px solid color-mix(in oklab, var(--color-primary) 55%, transparent);
+  border-radius: 0 0.65rem 0.65rem 0;
+  background: color-mix(in oklab, var(--color-base-content) 4%, transparent);
 }
 
 .typst-notes ul {
   list-style: disc;
-  padding-left: 1.35rem;
-  margin-bottom: 0.75rem;
+  padding-left: 1.4rem;
+  margin-bottom: 1rem;
+}
+
+.typst-notes ol {
+  margin-bottom: 1rem;
 }
 
 .typst-notes li {
-  margin-bottom: 0.3rem;
-  line-height: 1.6;
+  margin-bottom: 0.45rem;
 }
 
 .typst-notes code {
-  font-size: 0.85em;
-  padding: 0.1rem 0.35rem;
-  border-radius: 0.3rem;
-  background: color-mix(in oklab, var(--color-base-content) 8%, transparent);
+  font-size: 0.88em;
+  padding: 0.12rem 0.4rem;
+  border-radius: 0.35rem;
+  background: color-mix(in oklab, var(--color-base-content) 9%, transparent);
 }
 
 .typst-notes figure {
-  margin: 1rem 0;
-  padding: 0.75rem;
-  border-radius: 0.75rem;
+  margin: 1.4rem 0;
+  padding: 0.9rem;
+  border-radius: 0.85rem;
   border: 1px solid color-mix(in oklab, var(--color-base-content) 12%, transparent);
   background: var(--color-base-200);
 }
@@ -180,36 +208,39 @@
   margin: 0 auto;
   border-radius: 0.5rem;
   background: #ffffff;
-  padding: 0.25rem;
+  padding: 0.35rem;
   cursor: zoom-in;
 }
 
 /* AI markdown output */
+.ai-markdown {
+  font-size: 0.94rem;
+  line-height: 1.65;
+}
 .ai-markdown p {
-  margin-bottom: 0.5rem;
-  line-height: 1.6;
+  margin-bottom: 0.65rem;
 }
 .ai-markdown p:last-child {
   margin-bottom: 0;
 }
 .ai-markdown ul, .ai-markdown ol {
   padding-left: 1.25rem;
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.65rem;
 }
 .ai-markdown ul { list-style: disc; }
 .ai-markdown ol { list-style: decimal; }
-.ai-markdown li { margin-bottom: 0.2rem; }
+.ai-markdown li { margin-bottom: 0.28rem; }
 .ai-markdown pre {
   padding: 0.75rem;
   border-radius: 0.5rem;
   overflow-x: auto;
   background: color-mix(in oklab, var(--color-base-content) 8%, transparent);
-  margin: 0.5rem 0;
-  font-size: 0.85em;
+  margin: 0.6rem 0;
+  font-size: 0.86em;
 }
 .ai-markdown code {
-  font-size: 0.87em;
-  padding: 0.1rem 0.3rem;
+  font-size: 0.88em;
+  padding: 0.1rem 0.32rem;
   border-radius: 0.25rem;
   background: color-mix(in oklab, var(--color-base-content) 8%, transparent);
 }
@@ -219,8 +250,8 @@
 }
 .ai-markdown h1, .ai-markdown h2, .ai-markdown h3, .ai-markdown h4 {
   font-weight: 700;
-  margin-top: 0.65rem;
-  margin-bottom: 0.3rem;
+  margin-top: 0.75rem;
+  margin-bottom: 0.35rem;
 }
 
 /* HTMX loading indicator */

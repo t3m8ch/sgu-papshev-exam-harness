@@ -1,75 +1,84 @@
+{% if compact is defined and compact %}
 <section
   id="coverage-panel"
   {% if oob %}hx-swap-oob="true"{% endif %}
-  class="rounded-2xl border border-base-300 bg-base-100 p-4 sm:p-5 shadow-xs space-y-5"
+  class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-base-300/80 bg-base-100/80 px-4 py-3"
 >
-  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-    <div>
-      <div class="flex flex-wrap items-center gap-2">
-        <h2 class="font-display text-lg font-bold">Покрытие экзамена</h2>
-        <span class="badge badge-sm {% if coverage.active_phase == 'surface' %}badge-warning{% else %}badge-success{% endif %} font-medium">
-          {% if coverage.active_phase == 'surface' %}
-            Фаза 1: поверхностное покрытие
-          {% else %}
-            Фаза 2: глубокое погружение
-          {% endif %}
-        </span>
-      </div>
-      <p class="text-xs opacity-70 mt-0.5">
+  <div class="flex items-center gap-3 text-sm">
+    <a href="/" class="link link-hover opacity-70 hover:opacity-100">← Подготовка</a>
+    <span class="opacity-30">/</span>
+    <span class="opacity-75">Общий прогресс:</span>
+    <span class="font-mono font-semibold text-amber-600 dark:text-amber-400">{{ coverage.overall.surf_pct }}% ({{ coverage.overall.surf_count }}/{{ coverage.overall.total }})</span>
+    <span class="opacity-35">·</span>
+    <span class="font-mono font-semibold text-emerald-600 dark:text-emerald-400">{{ coverage.overall.deep_pct }}% ({{ coverage.overall.deep_count }}/{{ coverage.overall.total }})</span>
+  </div>
+  <div class="w-full sm:w-52 space-y-1">
+    <div class="dual-track h-1.5">
+      <div class="dual-fill-surf" style="width: {{ coverage.overall.surf_pct_exact }}%"></div>
+    </div>
+    <div class="dual-track h-1.5">
+      <div class="dual-fill-deep" style="width: {{ coverage.overall.deep_pct_exact }}%"></div>
+    </div>
+  </div>
+</section>
+{% else %}
+<section
+  id="coverage-panel"
+  {% if oob %}hx-swap-oob="true"{% endif %}
+  class="rounded-2xl border border-base-300/80 bg-base-100 p-5 sm:p-6 shadow-xs space-y-6"
+>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between">
+    <div class="flex flex-wrap items-center gap-3">
+      <h2 class="font-display text-xl font-bold">Покрытие экзамена</h2>
+      <span class="badge {% if coverage.active_phase == 'surface' %}badge-warning badge-soft{% else %}badge-success badge-soft{% endif %} text-xs font-medium">
         {% if coverage.active_phase == 'surface' %}
-          Сначала закрываем поверхностное знакомство (осталось {{ coverage.unknown_count }} неизученных подвопросов).
+          Фаза 1 · осталось {{ coverage.unknown_count }}
         {% else %}
-          Поверхностный слой почти закрыт — углубляем темы до уровня «глубоко».
+          Фаза 2 · углубление
         {% endif %}
-      </p>
+      </span>
     </div>
 
-    <div class="flex flex-wrap items-center gap-4 text-xs">
-      <div class="flex items-center gap-1.5">
+    <div class="flex flex-wrap items-center gap-5 text-sm">
+      <div class="flex items-center gap-2">
         <span class="inline-block h-2.5 w-2.5 rounded-full bg-amber-500"></span>
-        <span>Поверхностно+</span>
-        <strong class="font-mono text-sm">{{ coverage.overall.surf_pct }}%</strong>
-        <span class="opacity-60 font-mono">({{ coverage.overall.surf_count }}/{{ coverage.overall.total }})</span>
+        <span class="opacity-75">Поверхностно+</span>
+        <strong class="font-mono text-base">{{ coverage.overall.surf_pct }}%</strong>
+        <span class="opacity-55 font-mono text-xs">({{ coverage.overall.surf_count }}/{{ coverage.overall.total }})</span>
       </div>
-      <div class="flex items-center gap-1.5">
+      <div class="flex items-center gap-2">
         <span class="inline-block h-2.5 w-2.5 rounded-full bg-emerald-600"></span>
-        <span>Глубоко</span>
-        <strong class="font-mono text-sm">{{ coverage.overall.deep_pct }}%</strong>
-        <span class="opacity-60 font-mono">({{ coverage.overall.deep_count }}/{{ coverage.overall.total }})</span>
+        <span class="opacity-75">Глубоко</span>
+        <strong class="font-mono text-base">{{ coverage.overall.deep_pct }}%</strong>
+        <span class="opacity-55 font-mono text-xs">({{ coverage.overall.deep_count }}/{{ coverage.overall.total }})</span>
       </div>
     </div>
   </div>
 
   <!-- Общая двойная полоска (непрерывная) -->
-  <div class="space-y-1.5">
-    <div class="flex items-center justify-between text-[11px] uppercase tracking-wider opacity-65 font-medium">
-      <span>Общая двойная полоска (непрерывная)</span>
-      <span class="font-mono">Поверхностно+ {{ coverage.overall.surf_pct }}% · Глубоко {{ coverage.overall.deep_pct }}%</span>
-    </div>
-    <div class="rounded-xl bg-base-200/80 p-2.5 border border-base-300/70 space-y-1.5">
-      <div class="dual-track h-3" title="Поверхностно+ (уровень ≥ 1): {{ coverage.overall.surf_count }} из {{ coverage.overall.total }}">
+  <div class="space-y-2" aria-label="Общая двойная полоска">
+    <div class="sr-only">Общая двойная полоска</div>
+    <div class="space-y-2">
+      <div class="dual-track h-3.5" title="Поверхностно+ (уровень ≥ 1): {{ coverage.overall.surf_count }} из {{ coverage.overall.total }}">
         <div class="dual-fill-surf" style="width: {{ coverage.overall.surf_pct_exact }}%"></div>
       </div>
-      <div class="dual-track h-3" title="Глубоко (уровень == 2): {{ coverage.overall.deep_count }} из {{ coverage.overall.total }}">
+      <div class="dual-track h-3.5" title="Глубоко (уровень == 2): {{ coverage.overall.deep_count }} из {{ coverage.overall.total }}">
         <div class="dual-fill-deep" style="width: {{ coverage.overall.deep_pct_exact }}%"></div>
       </div>
     </div>
   </div>
 
   <!-- Двойная полоска по типам (раздельная, с явными разрывами между типами) -->
-  <div class="space-y-2">
-    <div class="text-[11px] uppercase tracking-wider opacity-65 font-medium">
-      По типам вопросов (независимые секции с разрывом)
-    </div>
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+  <div class="space-y-2.5">
+    <div class="text-xs font-medium opacity-60">По типам вопросов</div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
       {% for item in coverage.by_type %}
       <a
         href="/questions?question_type={{ item.key | urlencode }}"
-        class="group block rounded-xl border border-base-300 bg-base-200/55 p-3 hover:border-primary/50 hover:bg-base-200 transition-colors"
+        class="group block rounded-xl border border-base-300/80 bg-base-200/45 p-3.5 hover:border-primary/50 hover:bg-base-200/80 transition-colors"
       >
-        <div class="flex items-baseline justify-between gap-2 mb-2">
-          <span class="text-xs font-semibold truncate group-hover:text-primary transition-colors">{{ item.label }}</span>
-          <span class="text-[11px] font-mono opacity-65 shrink-0">{{ item.coverage.total }}</span>
+        <div class="text-sm font-medium truncate group-hover:text-primary transition-colors mb-2.5">
+          {{ item.label }}
         </div>
         <div class="space-y-1.5">
           <div class="dual-track h-2" title="Поверхностно+: {{ item.coverage.surf_count }}/{{ item.coverage.total }}">
@@ -79,12 +88,13 @@
             <div class="dual-fill-deep" style="width: {{ item.coverage.deep_pct_exact }}%"></div>
           </div>
         </div>
-        <div class="mt-2 flex items-center justify-between text-[11px] font-mono">
-          <span class="text-amber-700 dark:text-amber-400">П: {{ item.coverage.surf_pct }}% ({{ item.coverage.surf_count }})</span>
-          <span class="text-emerald-700 dark:text-emerald-400">Г: {{ item.coverage.deep_pct }}% ({{ item.coverage.deep_count }})</span>
+        <div class="mt-2.5 flex items-center justify-between text-xs font-mono">
+          <span class="text-amber-600 dark:text-amber-400">{{ item.coverage.surf_pct }}%</span>
+          <span class="text-emerald-600 dark:text-emerald-400">{{ item.coverage.deep_pct }}%</span>
         </div>
       </a>
       {% endfor %}
     </div>
   </div>
 </section>
+{% endif %}

@@ -1,46 +1,39 @@
 {% extends "layouts.app" %}
 
-{% block title %}22 экзаменационных билета — Папшев · Экзамен ИС{% endblock %}
+{% block title %}22 билета — Экзамен ИС{% endblock %}
 
 {% block content %}
-<div class="space-y-6">
+<div class="space-y-8">
   {% include "partials.coverage_bars" %}
 
-  <section class="rounded-2xl border border-base-300 bg-base-100 p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-    <div>
-      <h1 class="font-display text-2xl font-bold">22 экзаменационных билета</h1>
-      <p class="text-xs opacity-70">Готовность каждого билета рассчитывается по подвопросам входящих в него вопросов.</p>
-    </div>
+  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-1">
+    <h1 class="font-display text-2xl font-bold">22 экзаменационных билета</h1>
     <button
       type="button"
       hx-get="/tickets/random"
       hx-target="#random-ticket-container"
       hx-swap="innerHTML"
-      class="btn btn-primary btn-sm"
+      class="btn btn-primary btn-sm px-4"
     >
       Вытянуть случайный билет
     </button>
-  </section>
+  </div>
 
   <div id="random-ticket-container"></div>
 
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
     {% for t in tickets %}
-      <article class="rounded-2xl border border-base-300 bg-base-100 p-4 space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <span class="font-display text-lg font-bold">Билет №{{ t.number }}</span>
-            <span class="badge badge-xs {% if t.status_label == 'глубоко' %}badge-success{% elif t.status_label == 'поверхностно' %}badge-warning{% else %}badge-ghost{% endif %}">
-              {{ t.status_label }}
-            </span>
-          </div>
-          <div class="text-xs font-mono">
-            <span class="text-amber-700 dark:text-amber-400">П: {{ t.surf_pct }}%</span> ·
-            <span class="text-emerald-700 dark:text-emerald-400">Г: {{ t.deep_pct }}%</span>
+      <article class="rounded-2xl border border-base-300/80 bg-base-100 p-5 space-y-3.5">
+        <div class="flex items-baseline justify-between gap-2">
+          <span class="font-display text-xl font-bold">Билет №{{ t.number }}</span>
+          <div class="text-sm font-mono">
+            <span class="text-amber-600 dark:text-amber-400 font-semibold">{{ t.surf_pct }}%</span>
+            <span class="opacity-30 mx-1">/</span>
+            <span class="text-emerald-600 dark:text-emerald-400 font-semibold">{{ t.deep_pct }}%</span>
           </div>
         </div>
 
-        <div class="space-y-1">
+        <div class="space-y-1.5">
           <div class="dual-track h-2">
             <div class="dual-fill-surf" style="width: {{ t.surf_pct }}%"></div>
           </div>
@@ -49,16 +42,16 @@
           </div>
         </div>
 
-        <div class="space-y-1.5 pt-1">
+        <div class="space-y-2 pt-1">
           {% for q in t.questions %}
             <a
               href="/questions/{{ q.id }}"
-              class="flex items-center justify-between gap-2 rounded-lg bg-base-200/60 px-2.5 py-1.5 text-xs hover:bg-base-200 transition-colors"
+              class="flex items-center justify-between gap-3 rounded-xl bg-base-200/55 px-3.5 py-2.5 text-sm hover:bg-base-200 transition-colors"
             >
-              <span class="truncate">
-                <strong class="font-mono">№{{ q.id }}</strong> · {{ q.title }}
+              <span class="truncate leading-snug">
+                <strong class="font-mono opacity-65 mr-1.5">№{{ q.id }}</strong>{{ q.title }}
               </span>
-              <span class="font-mono opacity-70 shrink-0">{{ q.surf_pct }}%/{{ q.deep_pct }}%</span>
+              <span class="font-mono text-xs opacity-70 shrink-0">{{ q.surf_pct }}%/{{ q.deep_pct }}%</span>
             </a>
           {% endfor %}
         </div>

@@ -1,17 +1,15 @@
 {% set p_mode = phase_mode | default("auto") %}
 <div
   id="subq-{{ sub.id }}"
-  class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border px-3 py-2.5 transition-colors {% if sub.familiarity == 2 %}border-emerald-500/35 bg-emerald-500/5{% elif sub.familiarity == 1 %}border-amber-500/35 bg-amber-500/5{% else %}border-base-300 bg-base-100{% endif %}"
+  class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border px-4 py-3 transition-colors {% if sub.familiarity == 2 %}border-emerald-500/35 bg-emerald-500/5{% elif sub.familiarity == 1 %}border-amber-500/35 bg-amber-500/5{% else %}border-base-300/80 bg-base-100{% endif %}"
 >
-  <div class="flex items-start gap-2 min-w-0">
-    <span class="font-mono text-xs font-semibold opacity-65 shrink-0 mt-0.5">{{ sub.id }}</span>
-    <div class="min-w-0">
-      <div class="flex flex-wrap items-center gap-1.5">
-        {% if sub.is_structure %}
-          <span class="badge badge-xs badge-primary font-semibold">Структура ответа</span>
-        {% endif %}
-        <span class="text-sm leading-snug">{{ sub.title }}</span>
-      </div>
+  <div class="flex items-start gap-3 min-w-0">
+    <span class="font-mono text-sm font-semibold opacity-55 shrink-0 mt-0.5">{{ sub.id }}</span>
+    <div class="min-w-0 space-y-1">
+      {% if sub.is_structure %}
+        <span class="badge badge-sm badge-primary badge-soft font-medium">Структура ответа</span>
+      {% endif %}
+      <div class="text-base leading-snug">{{ sub.title }}</div>
     </div>
   </div>
 
@@ -22,9 +20,10 @@
       hx-vals='{"level": 0, "context": "{{ context }}", "phase": "{{ p_mode }}"}'
       hx-target="#subq-{{ sub.id }}"
       hx-swap="outerHTML"
-      class="btn btn-xs join-item {% if sub.familiarity == 0 %}btn-neutral{% else %}btn-ghost border border-base-300 opacity-75{% endif %}"
+      class="btn btn-sm join-item {% if sub.familiarity == 0 %}btn-neutral{% else %}btn-ghost border border-base-300/80 opacity-70{% endif %}"
+      title="0 — не знаком"
     >
-      0 · Не знаком
+      Нет
     </button>
     <button
       type="button"
@@ -32,9 +31,10 @@
       hx-vals='{"level": 1, "context": "{{ context }}", "phase": "{{ p_mode }}"}'
       hx-target="#subq-{{ sub.id }}"
       hx-swap="outerHTML"
-      class="btn btn-xs join-item {% if sub.familiarity == 1 %}btn-warning{% else %}btn-ghost border border-base-300 opacity-75{% endif %}"
+      class="btn btn-sm join-item {% if sub.familiarity == 1 %}btn-warning{% else %}btn-ghost border border-base-300/80 opacity-70{% endif %}"
+      title="1 — поверхностно"
     >
-      1 · Поверхн.
+      Поверхн.
     </button>
     <button
       type="button"
@@ -42,9 +42,10 @@
       hx-vals='{"level": 2, "context": "{{ context }}", "phase": "{{ p_mode }}"}'
       hx-target="#subq-{{ sub.id }}"
       hx-swap="outerHTML"
-      class="btn btn-xs join-item {% if sub.familiarity == 2 %}btn-success{% else %}btn-ghost border border-base-300 opacity-75{% endif %}"
+      class="btn btn-sm join-item {% if sub.familiarity == 2 %}btn-success{% else %}btn-ghost border border-base-300/80 opacity-70{% endif %}"
+      title="2 — глубоко"
     >
-      2 · Глубоко
+      Глубоко
     </button>
   </div>
 </div>

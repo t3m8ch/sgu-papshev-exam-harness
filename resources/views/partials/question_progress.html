@@ -1,11 +1,9 @@
 <div
   id="question-progress-{{ question.id }}"
   {% if oob %}hx-swap-oob="true"{% endif %}
-  class="flex flex-wrap items-center gap-3 text-xs font-mono"
+  class="flex items-center gap-3 text-sm font-mono shrink-0"
 >
-  <span class="badge badge-sm {% if question.status_label == 'глубоко' %}badge-success{% elif question.status_label == 'поверхностно' %}badge-warning{% else %}badge-ghost{% endif %}">
-    {{ question.status_label }}
-  </span>
-  <span class="text-amber-700 dark:text-amber-400">П: {{ question.surf_pct }}% ({{ question.surf_count }}/{{ question.total_subs }})</span>
-  <span class="text-emerald-700 dark:text-emerald-400">Г: {{ question.deep_pct }}% ({{ question.deep_count }}/{{ question.total_subs }})</span>
+  <span class="text-amber-600 dark:text-amber-400 font-semibold">{{ question.surf_pct }}%</span>
+  <span class="opacity-30">/</span>
+  <span class="text-emerald-600 dark:text-emerald-400 font-semibold">{{ question.deep_pct }}%</span>
 </div>

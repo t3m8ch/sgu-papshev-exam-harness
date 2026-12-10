@@ -24,49 +24,46 @@
   </script>
 </head>
 <body class="text-base-content antialiased selection:bg-primary/20" hx-headers='{"X-CSRF-TOKEN": "{{ csrf_token() }}"}'>
-  <header class="sticky top-0 z-30 border-b border-base-300/80 bg-base-100/90 backdrop-blur-md">
-    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-      <div class="flex items-center gap-4">
+  <header class="sticky top-0 z-30 border-b border-base-300/70 bg-base-100/90 backdrop-blur-md">
+    <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
+      <div class="flex items-center gap-6">
         <a href="/" class="flex items-center gap-2.5 group">
-          <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-content font-display font-bold text-lg shadow-sm group-hover:scale-105 transition-transform">
+          <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-content font-display font-bold text-base shadow-xs group-hover:scale-105 transition-transform">
             П
           </div>
-          <div>
-            <div class="font-display text-base font-bold leading-tight">Папшев · Экзамен ИС</div>
-            <div class="text-[11px] opacity-65 tabular-nums">22 билета · 40 вопросов · 165 подвопросов</div>
-          </div>
+          <span class="font-display text-lg font-bold tracking-tight">Экзамен ИС</span>
         </a>
 
-        <nav class="hidden md:flex items-center gap-1 ml-2">
-          <a href="/" class="btn btn-sm {% if nav_active == 'dashboard' %}btn-primary{% else %}btn-ghost{% endif %}">
+        <nav class="hidden md:flex items-center gap-1">
+          <a href="/" class="btn btn-sm text-sm font-medium {% if nav_active == 'dashboard' %}btn-primary{% else %}btn-ghost{% endif %}">
             Подготовка
           </a>
-          <a href="/questions" class="btn btn-sm {% if nav_active == 'catalog' %}btn-primary{% else %}btn-ghost{% endif %}">
-            Каталог (40)
+          <a href="/questions" class="btn btn-sm text-sm font-medium {% if nav_active == 'catalog' %}btn-primary{% else %}btn-ghost{% endif %}">
+            Каталог
           </a>
-          <a href="/tickets" class="btn btn-sm {% if nav_active == 'tickets' %}btn-primary{% else %}btn-ghost{% endif %}">
-            Билеты (22)
+          <a href="/tickets" class="btn btn-sm text-sm font-medium {% if nav_active == 'tickets' %}btn-primary{% else %}btn-ghost{% endif %}">
+            Билеты
           </a>
         </nav>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2.5">
         <div
           id="acp-status-pill"
           hx-get="/acp/status"
           hx-trigger="load"
           hx-swap="outerHTML"
-          class="badge badge-outline gap-1.5 py-3 px-3 text-xs opacity-75"
+          class="badge badge-outline gap-1.5 py-3 px-3 text-xs opacity-70"
         >
           <span class="loading loading-dots loading-xs"></span>
-          <span>ACP проверка…</span>
+          <span>ACP…</span>
         </div>
 
         <div class="dropdown dropdown-end">
-          <div tabindex="0" role="button" class="btn btn-sm btn-ghost border border-base-300">
+          <div tabindex="0" role="button" class="btn btn-sm btn-ghost border border-base-300/80 text-sm">
             Данные
           </div>
-          <ul tabindex="0" class="dropdown-content menu bg-base-100 rounded-box z-40 mt-2 w-60 p-2 shadow-lg border border-base-300">
+          <ul tabindex="0" class="dropdown-content menu bg-base-100 rounded-box z-40 mt-2 w-64 p-2 shadow-lg border border-base-300 text-sm">
             <li>
               <a href="/export/familiarity.json" download="familiarity.json">
                 Экспорт familiarity.json
@@ -84,7 +81,7 @@
           type="button"
           id="theme-toggle"
           onclick="toggleTheme()"
-          class="btn btn-sm btn-ghost border border-base-300"
+          class="btn btn-sm btn-ghost border border-base-300/80 text-sm"
           title="Переключить тему"
         >
           Тема
@@ -92,26 +89,26 @@
       </div>
     </div>
 
-    <div class="flex md:hidden border-t border-base-300/60 px-4 py-1.5 gap-1 bg-base-200/40">
-      <a href="/" class="btn btn-xs flex-1 {% if nav_active == 'dashboard' %}btn-primary{% else %}btn-ghost{% endif %}">Подготовка</a>
-      <a href="/questions" class="btn btn-xs flex-1 {% if nav_active == 'catalog' %}btn-primary{% else %}btn-ghost{% endif %}">Каталог</a>
-      <a href="/tickets" class="btn btn-xs flex-1 {% if nav_active == 'tickets' %}btn-primary{% else %}btn-ghost{% endif %}">Билеты</a>
+    <div class="flex md:hidden border-t border-base-300/60 px-4 py-2 gap-1.5 bg-base-200/40">
+      <a href="/" class="btn btn-sm flex-1 {% if nav_active == 'dashboard' %}btn-primary{% else %}btn-ghost{% endif %}">Подготовка</a>
+      <a href="/questions" class="btn btn-sm flex-1 {% if nav_active == 'catalog' %}btn-primary{% else %}btn-ghost{% endif %}">Каталог</a>
+      <a href="/tickets" class="btn btn-sm flex-1 {% if nav_active == 'tickets' %}btn-primary{% else %}btn-ghost{% endif %}">Билеты</a>
     </div>
   </header>
 
-  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+  <main class="mx-auto {% block container_class %}max-w-5xl{% endblock %} px-5 py-8 sm:px-8">
     {% block content %}{% endblock %}
   </main>
 
   <dialog id="diagram-modal" class="modal">
-    <div class="modal-box max-w-5xl bg-base-100 p-4">
-      <div class="flex justify-between items-center mb-2">
-        <span class="text-xs font-semibold uppercase tracking-wider opacity-60">Просмотр схемы</span>
+    <div class="modal-box max-w-5xl bg-base-100 p-5">
+      <div class="flex justify-between items-center mb-3">
+        <span class="text-sm font-medium opacity-70">Просмотр схемы</span>
         <form method="dialog">
           <button class="btn btn-sm btn-circle btn-ghost">✕</button>
         </form>
       </div>
-      <img id="diagram-modal-img" src="" alt="Схема" class="mx-auto max-h-[80vh] w-auto rounded-lg bg-white p-2" />
+      <img id="diagram-modal-img" src="" alt="Схема" class="mx-auto max-h-[82vh] w-auto rounded-lg bg-white p-2" />
     </div>
     <form method="dialog" class="modal-backdrop">
       <button>close</button>
@@ -120,8 +117,8 @@
 
   <dialog id="reset-modal" class="modal">
     <div class="modal-box">
-      <h3 class="font-display text-lg font-bold">Сбросить разметку изученности?</h3>
-      <p class="py-3 text-sm opacity-80">
+      <h3 class="font-display text-xl font-bold">Сбросить разметку изученности?</h3>
+      <p class="py-4 text-sm leading-relaxed opacity-80">
         Все 165 подвопросов вернутся к исходному срезу из <code>data/familiarity.json</code> (поверхностно+ 39%, глубоко 21%). История AI-диалогов сохранится.
       </p>
       <div class="modal-action">
@@ -207,7 +204,7 @@
         es.addEventListener("turn_error", (ev) => {
           try {
             const data = JSON.parse(ev.data);
-            target.innerHTML = '<div class="alert alert-error text-xs py-2">' + (data.error || "Ошибка ACP") + "</div>";
+            target.innerHTML = '<div class="alert alert-error text-sm py-2">' + (data.error || "Ошибка ACP") + "</div>";
           } catch (_) {}
           if (statusEl) statusEl.remove();
           es.close();
