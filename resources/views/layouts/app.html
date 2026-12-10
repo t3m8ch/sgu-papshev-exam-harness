@@ -250,6 +250,16 @@
     function autoResizeTextarea(ta) {
       if (!ta) return;
       const maxH = 192;
+
+      // Snapshot chat log scroll BEFORE touching textarea height:
+      // in expanded modal mode `#ai-chat-log` is `flex: 1 1 0%`, so transiently
+      // collapsing textarea to `height: auto` expands `#ai-chat-log` and causes
+      // the browser to clamp `log.scrollTop` upward on every single keystroke.
+      const panel = ta.closest("#ai-panel");
+      const log = panel ? document.getElementById("ai-chat-log") : null;
+      const logPrevScrollTop = log ? log.scrollTop : 0;
+      const logWasAtBottom = log ? isNearBottom(log, 24) : false;
+
       const prevScrollTop = ta.scrollTop;
       const prevOverflow = ta.scrollHeight > ta.clientHeight + 1;
       const wasAtBottom = !prevOverflow || (ta.scrollHeight - ta.scrollTop - ta.clientHeight <= 16);
@@ -264,7 +274,7 @@
           ? (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0)
           : 0;
 
-      // Avoid collapsing height to `auto` (which resets scrollTop) when already capped and still overflowing
+      // Avoid collapsing height to `auto` when already capped and still overflowing
       if (ta.style.height === maxH + "px" && ta.scrollHeight + borderY > maxH) {
         ta.style.overflowY = "auto";
         if (wasAtBottom || caretAtEnd) {
@@ -274,6 +284,14 @@
           });
         }
         return;
+      }
+
+      // Pin parent form's min-height during the `auto` measurement so `#ai-chat-log`
+      // never transiently expands and loses its scrollTop
+      const form = ta.closest("form");
+      const prevFormHeight = form ? form.offsetHeight : 0;
+      if (form && prevFormHeight > 0) {
+        form.style.minHeight = prevFormHeight + "px";
       }
 
       ta.style.height = "auto";
@@ -291,6 +309,18 @@
           });
         } else {
           ta.scrollTop = prevScrollTop;
+        }
+      }
+
+      if (form) {
+        form.style.minHeight = "";
+      }
+
+      if (log) {
+        if (logWasAtBottom) {
+          log.scrollTop = log.scrollHeight;
+        } else {
+          log.scrollTop = logPrevScrollTop;
         }
       }
     }
