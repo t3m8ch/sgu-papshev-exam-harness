@@ -232,6 +232,49 @@
   white-space: pre;
 }
 
+/* Syntax highlighting tokens (light & dark themes) */
+[data-theme="workbench"] .hljs-comment,
+[data-theme="workbench"] .hljs-quote { color: #78716c; font-style: italic; }
+[data-theme="workbench"] .hljs-keyword,
+[data-theme="workbench"] .hljs-selector-tag,
+[data-theme="workbench"] .hljs-subst { color: #9333ea; font-weight: 600; }
+[data-theme="workbench"] .hljs-title,
+[data-theme="workbench"] .hljs-title\.class_,
+[data-theme="workbench"] .hljs-title\.function_,
+[data-theme="workbench"] .hljs-section { color: #1d4ed8; font-weight: 600; }
+[data-theme="workbench"] .hljs-string,
+[data-theme="workbench"] .hljs-doctag { color: #047857; }
+[data-theme="workbench"] .hljs-number,
+[data-theme="workbench"] .hljs-literal,
+[data-theme="workbench"] .hljs-built_in,
+[data-theme="workbench"] .hljs-type { color: #b45309; }
+[data-theme="workbench"] .hljs-attr,
+[data-theme="workbench"] .hljs-variable,
+[data-theme="workbench"] .hljs-params { color: #0f766e; }
+[data-theme="workbench"] .hljs-meta,
+[data-theme="workbench"] .hljs-decorator { color: #be123c; }
+
+[data-theme="workbench-dark"] .hljs-comment,
+[data-theme="workbench-dark"] .hljs-quote { color: #7f8ca3; font-style: italic; }
+[data-theme="workbench-dark"] .hljs-keyword,
+[data-theme="workbench-dark"] .hljs-selector-tag,
+[data-theme="workbench-dark"] .hljs-subst { color: #c084fc; font-weight: 600; }
+[data-theme="workbench-dark"] .hljs-title,
+[data-theme="workbench-dark"] .hljs-title\.class_,
+[data-theme="workbench-dark"] .hljs-title\.function_,
+[data-theme="workbench-dark"] .hljs-section { color: #60a5fa; font-weight: 600; }
+[data-theme="workbench-dark"] .hljs-string,
+[data-theme="workbench-dark"] .hljs-doctag { color: #34d399; }
+[data-theme="workbench-dark"] .hljs-number,
+[data-theme="workbench-dark"] .hljs-literal,
+[data-theme="workbench-dark"] .hljs-built_in,
+[data-theme="workbench-dark"] .hljs-type { color: #fbbf24; }
+[data-theme="workbench-dark"] .hljs-attr,
+[data-theme="workbench-dark"] .hljs-variable,
+[data-theme="workbench-dark"] .hljs-params { color: #5eead4; }
+[data-theme="workbench-dark"] .hljs-meta,
+[data-theme="workbench-dark"] .hljs-decorator { color: #fb7185; }
+
 .typst-notes figure {
   margin: 1.4rem 0;
   padding: 0.9rem;

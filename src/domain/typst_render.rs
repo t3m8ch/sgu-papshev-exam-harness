@@ -231,6 +231,8 @@ fn render_code_block(lang: &str, lines: &[String]) -> String {
     };
     let class_attr = if clean_lang.is_empty() {
         String::new()
+    } else if clean_lang.eq_ignore_ascii_case("text") {
+        " class=\"language-plaintext\"".to_string()
     } else {
         format!(" class=\"language-{clean_lang}\"")
     };

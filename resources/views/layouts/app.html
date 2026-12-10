@@ -12,6 +12,7 @@
   />
   <link rel="stylesheet" href="/assets/app.css" />
   <script src="/assets/htmx.min.js"></script>
+  <script src="/assets/highlight.min.js"></script>
   <script>
     (function () {
       const saved = localStorage.getItem("harness-theme");
@@ -194,6 +195,7 @@
             const data = JSON.parse(ev.data);
             if (data.html) {
               target.innerHTML = data.html;
+              highlightCodeBlocks(target);
             }
           } catch (_) {}
           if (statusEl) statusEl.remove();
@@ -218,9 +220,30 @@
       });
     }
 
-    document.addEventListener("DOMContentLoaded", () => initAcpStreams(document));
-    document.body.addEventListener("htmx:afterSwap", (ev) => initAcpStreams(ev.target));
-    document.body.addEventListener("htmx:oobAfterSwap", (ev) => initAcpStreams(ev.target));
+    function highlightCodeBlocks(root) {
+      if (typeof hljs === "undefined") return;
+      const scope = root || document;
+      scope.querySelectorAll("pre code:not([data-highlighted])").forEach((el) => {
+        if (el.classList.contains("language-plaintext")) {
+          el.dataset.highlighted = "yes";
+          return;
+        }
+        hljs.highlightElement(el);
+      });
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      initAcpStreams(document);
+      highlightCodeBlocks(document);
+    });
+    document.body.addEventListener("htmx:afterSwap", (ev) => {
+      initAcpStreams(ev.target);
+      highlightCodeBlocks(ev.target);
+    });
+    document.body.addEventListener("htmx:oobAfterSwap", (ev) => {
+      initAcpStreams(ev.target);
+      highlightCodeBlocks(ev.target);
+    });
   </script>
 </body>
 </html>
