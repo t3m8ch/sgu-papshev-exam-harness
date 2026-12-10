@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use chrono::Utc;
@@ -8,7 +9,7 @@ use laravel::view::{Html, View};
 
 use crate::acp::client::AcpManager;
 use crate::acp::turns::markdown_to_html;
-use crate::db::models::{AcpMessageRow, QuestionWithSubs};
+use crate::db::models::{AcpMessageAttachmentRow, AcpMessageRow, QuestionWithSubs};
 use crate::db::repo;
 use crate::domain::coverage::compute_coverage;
 use crate::domain::scheduler::{PhaseMode, build_schedule};
@@ -46,6 +47,14 @@ pub struct FamiliarityInput {
 }
 
 #[derive(serde::Serialize)]
+pub struct RenderedAiAttachment {
+    pub id: i64,
+    pub url: String,
+    pub original_name: String,
+    pub mime_type: String,
+}
+
+#[derive(serde::Serialize)]
 pub struct RenderedAiMessage {
     pub id: i64,
     pub role: String,
@@ -53,10 +62,14 @@ pub struct RenderedAiMessage {
     pub quote_msg_id: Option<i64>,
     pub content: String,
     pub html: String,
+    pub attachments: Vec<RenderedAiAttachment>,
     pub created_at: String,
 }
 
-pub fn render_ai_message(m: AcpMessageRow) -> RenderedAiMessage {
+pub fn render_ai_message(
+    m: AcpMessageRow,
+    attachments: Vec<AcpMessageAttachmentRow>,
+) -> RenderedAiMessage {
     let (quote, quote_msg_id, content) = if m.role == "user" {
         let decoded = crate::acp::prompts::decode_user_message_meta(&m.content);
         (decoded.quote, decoded.quote_msg_id, decoded.body)
@@ -70,6 +83,15 @@ pub fn render_ai_message(m: AcpMessageRow) -> RenderedAiMessage {
     } else {
         String::new()
     };
+    let rendered_attachments = attachments
+        .into_iter()
+        .map(|a| RenderedAiAttachment {
+            id: a.id,
+            url: format!("/ai/uploads/{}", a.filename),
+            original_name: a.original_name,
+            mime_type: a.mime_type,
+        })
+        .collect();
     RenderedAiMessage {
         id: m.id,
         role: m.role,
@@ -77,12 +99,27 @@ pub fn render_ai_message(m: AcpMessageRow) -> RenderedAiMessage {
         quote_msg_id,
         content,
         html,
+        attachments: rendered_attachments,
         created_at: m.created_at,
     }
 }
 
-pub fn render_ai_messages(msgs: Vec<AcpMessageRow>) -> Vec<RenderedAiMessage> {
-    msgs.into_iter().map(render_ai_message).collect()
+pub fn render_ai_messages(
+    msgs: Vec<AcpMessageRow>,
+    mut attachments_by_msg: HashMap<i64, Vec<AcpMessageAttachmentRow>>,
+) -> Vec<RenderedAiMessage> {
+    msgs.into_iter()
+        .map(|m| {
+            let atts = attachments_by_msg.remove(&m.id).unwrap_or_default();
+            render_ai_message(m, atts)
+        })
+        .collect()
+}
+
+pub async fn load_rendered_ai_messages(session_id: &str) -> laravel::Result<Vec<RenderedAiMessage>> {
+    let msgs = repo::list_acp_messages(session_id).await?;
+    let atts = repo::list_acp_attachments_for_session(session_id).await?;
+    Ok(render_ai_messages(msgs, atts))
 }
 
 fn filter_and_sort(all: Vec<QuestionWithSubs>, f: &CatalogQuery) -> Vec<QuestionWithSubs> {
@@ -194,7 +231,7 @@ pub async fn show(
     };
     let sessions = repo::list_acp_session_summaries_for_question(id).await?;
     let ai_messages = match active_session {
-        Some(ref sess) => render_ai_messages(repo::list_acp_messages(&sess.id).await?),
+        Some(ref sess) => load_rendered_ai_messages(&sess.id).await?,
         None => Vec::new(),
     };
     let acp_config = build_cached_acp_config_view(&acp).await;

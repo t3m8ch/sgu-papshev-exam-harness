@@ -170,6 +170,17 @@ pub struct AcpMessageRow {
     pub created_at: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct AcpMessageAttachmentRow {
+    pub id: i64,
+    pub message_id: i64,
+    pub filename: String,
+    pub mime_type: String,
+    pub original_name: String,
+    pub size_bytes: i64,
+    pub created_at: String,
+}
+
 pub const MEMORY_CATEGORIES: [&str; 4] = ["mnemonic", "weak_spot", "preference", "bridge"];
 
 pub fn memory_category_label(category: &str) -> &'static str {

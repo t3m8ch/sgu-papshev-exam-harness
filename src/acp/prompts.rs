@@ -105,6 +105,9 @@ pub fn parse_user_message_blocks(body: &str) -> Vec<UserMessageBlock> {
 
 /// Renders a user message body (with interleaved text and inline quotes) into safe HTML.
 pub fn render_user_message_html(body: &str) -> String {
+    if body.trim().is_empty() {
+        return String::new();
+    }
     let blocks = parse_user_message_blocks(body);
     if blocks.is_empty() {
         return format!(

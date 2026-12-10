@@ -15,7 +15,8 @@ use sgu_papshev_exam_harness::acp::prompts::{
     parse_user_message_blocks, render_user_message_html,
 };
 use sgu_papshev_exam_harness::acp::protocol::{
-    AcpStatus, StreamEvent, build_permission_response, parse_config_catalog, parse_session_update,
+    AcpStatus, PromptImage, StreamEvent, build_permission_response,
+    build_session_prompt_request_with_images, parse_config_catalog, parse_session_update,
 };
 use sgu_papshev_exam_harness::acp::turns::{TurnRegistry, TurnStatus, spawn_acp_turn};
 use sgu_papshev_exam_harness::db::{repo, seeder};
@@ -585,6 +586,7 @@ done
         local_sess_1.id.clone(),
         local_sess_1.acp_session_id.clone(),
         "пинг".to_string(),
+        Vec::new(),
         Some("FALLBACK_NOT_NEEDED".to_string()),
         6,
         false,
@@ -693,6 +695,7 @@ done
         local_sess_2.id.clone(),
         local_sess_2.acp_session_id.clone(),
         "пинг".to_string(),
+        Vec::new(),
         Some(rebuilt),
         6,
         false,
@@ -773,6 +776,7 @@ done
         local_sess.id.clone(),
         None,
         "Расскажи длинно".to_string(),
+        Vec::new(),
         None,
         6,
         false,
@@ -946,6 +950,7 @@ done
         local_sess.id.clone(),
         None,
         "Тест выбора модели".to_string(),
+        Vec::new(),
         None,
         6,
         false,
@@ -1458,4 +1463,194 @@ async fn test_http_routes_and_htmx_familiarity_update(app: Application) {
 
     let q1 = repo::get_question_with_subs(1).await.unwrap().unwrap();
     assert_eq!(q1.subquestions[0].familiarity, 2);
+}
+
+#[laravel::test(app = test_app)]
+async fn test_ai_photo_upload_acp_prompt_serving_and_cleanup(app: Application) {
+    use base64::Engine as _;
+    use laravel::http::client::Attachment;
+
+    // 1x1 valid PNG bytes
+    const TINY_PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    let png_bytes = base64::engine::general_purpose::STANDARD
+        .decode(TINY_PNG_B64)
+        .unwrap();
+
+    // 1. ACP protocol request includes image block before text block
+    let prompt_req = build_session_prompt_request_with_images(
+        7,
+        "sess-img-1",
+        "Что на схеме?",
+        &[PromptImage {
+            mime_type: "image/png".to_string(),
+            data_base64: TINY_PNG_B64.to_string(),
+        }],
+    );
+    let blocks = prompt_req["params"]["prompt"].as_array().unwrap();
+    assert_eq!(blocks.len(), 2);
+    assert_eq!(blocks[0]["type"], "image");
+    assert_eq!(blocks[0]["mimeType"], "image/png");
+    assert_eq!(blocks[0]["data"], TINY_PNG_B64);
+    assert_eq!(blocks[1]["type"], "text");
+    assert_eq!(blocks[1]["text"], "Что на схеме?");
+
+    // 2. End-to-end mock ACP server verifies base64 image block arrives in session/prompt
+    let img_script = r#"
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  case "$line" in
+    *'"initialize"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"agentCapabilities":{"promptCapabilities":{"image":true}},"agentInfo":{"name":"Mock ACP","version":"0.0.5"}}}\n' "$id"
+      ;;
+    *'"session/new"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"img-sess-1"}}\n' "$id"
+      ;;
+    *'"session/prompt"'*)
+      if printf '%s' "$line" | grep -q '"type":"image"' && printf '%s' "$line" | grep -q '"mimeType":"image/png"' && printf '%s' "$line" | grep -q 'iVBORw0KGgo'; then
+        printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"img-sess-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Вижу PNG-изображение!"}}}}\n'
+        printf '{"jsonrpc":"2.0","id":%s,"result":{"stopReason":"end_turn"}}\n' "$id"
+      else
+        printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32000,"message":"Image block missing"}}\n' "$id"
+      fi
+      ;;
+  esac
+done
+"#;
+    let mgr = Arc::new(AcpManager::new(AcpConfig {
+        command: "sh".to_string(),
+        args: vec!["-c".to_string(), img_script.to_string()],
+        cwd: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+        mcp_server: None,
+    }));
+    let turns = Arc::new(TurnRegistry::default());
+    let local_img_sess = repo::create_acp_session(
+        "local-img-1",
+        6,
+        None,
+        TutorMode::Ask.as_str(),
+        None,
+    )
+    .await
+    .unwrap();
+
+    spawn_acp_turn(
+        Arc::clone(&mgr),
+        Arc::clone(&turns),
+        "turn-img-1".to_string(),
+        local_img_sess.id.clone(),
+        None,
+        "Проверь картинку".to_string(),
+        vec![PromptImage {
+            mime_type: "image/png".to_string(),
+            data_base64: TINY_PNG_B64.to_string(),
+        }],
+        None,
+        6,
+        false,
+    );
+
+    let mut last_snap = None;
+    let mut img_turn_ok = false;
+    for _ in 0..40 {
+        if let Some((snap, _)) = turns.snapshot("turn-img-1") {
+            if snap.status == TurnStatus::Done {
+                assert_eq!(snap.raw_text, "Вижу PNG-изображение!");
+                img_turn_ok = true;
+                break;
+            }
+            last_snap = Some(snap);
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(
+        img_turn_ok,
+        "turn-img-1 did not receive image content block; last_snap={last_snap:?}"
+    );
+
+    // 3. HTTP multipart upload (photo-only without caption) on /questions/1/ai/ask
+    app.post("/questions/1/ai/ask")
+        .header("sec-fetch-site", "same-origin")
+        .attach(
+            "images[]",
+            Attachment::from_data(png_bytes.clone(), "diagram.png").mime("image/png"),
+        )
+        .await
+        .assert_ok()
+        .assert_see_html("/ai/uploads/")
+        .assert_see_html("diagram.png");
+
+    let sessions = repo::list_acp_sessions_for_question(1).await.unwrap();
+    assert_eq!(sessions.len(), 1);
+    let sid = sessions[0].id.clone();
+
+    let atts_map = repo::list_acp_attachments_for_session(&sid).await.unwrap();
+    let first_atts: Vec<_> = atts_map.values().flatten().collect();
+    assert_eq!(first_atts.len(), 1);
+    let first_filename = first_atts[0].filename.clone();
+    assert!(first_filename.ends_with(".png"));
+
+    // Chat history summary shows photo marker when text is empty
+    let summaries = repo::list_acp_session_summaries_for_question(1).await.unwrap();
+    assert_eq!(summaries[0].preview, "📷 Фото");
+
+    // Uploaded image is served cleanly and path traversal is rejected
+    let served = app.get(&format!("/ai/uploads/{first_filename}")).await;
+    served.assert_ok();
+    assert_eq!(served.header("content-type"), Some("image/png"));
+    let disk_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("storage/app/ai_uploads")
+        .join(&first_filename);
+    assert_eq!(std::fs::read(&disk_path).unwrap(), png_bytes);
+
+    app.get("/ai/uploads/..%2Fexam_harness.sqlite")
+        .await
+        .assert_status(404);
+
+    // 4. Follow-up message with photo + caption on /ai/sessions/{sid}/messages
+    app.post(&format!("/ai/sessions/{sid}/messages"))
+        .header("sec-fetch-site", "same-origin")
+        .attach(
+            "images[]",
+            Attachment::from_data(png_bytes.clone(), "notes.png").mime("image/png"),
+        )
+        .form(&[("message", "Проверь эту схему")])
+        .await
+        .assert_ok()
+        .assert_see("Проверь эту схему")
+        .assert_see_html("/ai/uploads/")
+        .assert_see_html("notes.png");
+
+    // 5. Reject non-image uploads with 422
+    app.post(&format!("/ai/sessions/{sid}/messages"))
+        .header("sec-fetch-site", "same-origin")
+        .attach(
+            "images[]",
+            Attachment::from_data(b"not an image".to_vec(), "evil.txt").mime("text/plain"),
+        )
+        .form(&[("message", "Посмотри")])
+        .await
+        .assert_status(422);
+
+    // 6. Deleting the session cleans up DB attachments AND files on disk
+    let all_files = repo::list_acp_attachment_filenames_for_session(&sid)
+        .await
+        .unwrap();
+    assert_eq!(all_files.len(), 2);
+
+    app.post(&format!("/questions/1/ai/session/{sid}/delete"))
+        .header("sec-fetch-site", "same-origin")
+        .await
+        .assert_ok();
+
+    assert!(
+        repo::list_acp_attachments_for_session(&sid)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    for fname in all_files {
+        app.get(&format!("/ai/uploads/{fname}"))
+            .await
+            .assert_status(404);
+    }
 }

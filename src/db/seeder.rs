@@ -81,6 +81,25 @@ pub async fn ensure_schema_and_seed(data_dir: &Path) -> laravel::Result<()> {
             .await?;
     }
 
+    if !conn.schema().has_table("acp_message_attachments").await? {
+        conn.schema()
+            .create("acp_message_attachments", |table| {
+                table.id();
+                table.integer("message_id").index();
+                table.string("filename");
+                table.string("mime_type");
+                table.string("original_name");
+                table.integer("size_bytes");
+                table.string("created_at");
+
+                table
+                    .foreign(["message_id"])
+                    .references("acp_messages", ["id"])
+                    .cascade_on_delete();
+            })
+            .await?;
+    }
+
     let count: i64 = db::query!("SELECT COUNT(*) AS cnt FROM questions")
         .scalar()
         .await?

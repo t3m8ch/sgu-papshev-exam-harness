@@ -8,7 +8,7 @@ use serde_json::json;
 use tokio::sync::{Notify, mpsc};
 
 use crate::acp::client::AcpManager;
-use crate::acp::protocol::StreamEvent;
+use crate::acp::protocol::{PromptImage, StreamEvent};
 use crate::db::repo;
 use crate::domain::typst_render::html_escape;
 
@@ -204,6 +204,7 @@ pub fn spawn_acp_turn(
     local_session_id: String,
     existing_acp_session_id: Option<String>,
     prompt_text: String,
+    prompt_images: Vec<PromptImage>,
     mut recovery_prompt: Option<String>,
     question_id: i64,
     record_study_event: bool,
@@ -342,8 +343,10 @@ pub fn spawn_acp_turn(
                 acp.apply_session_config(&acp_sid, eff_model.as_deref(), eff_effort.as_deref())
                     .await;
             }
-            let mut rx: mpsc::UnboundedReceiver<StreamEvent> =
-                match acp.send_prompt(&acp_sid, active_prompt.clone()).await {
+            let mut rx: mpsc::UnboundedReceiver<StreamEvent> = match acp
+                .send_prompt_with_images(&acp_sid, active_prompt.clone(), prompt_images.clone())
+                .await
+            {
                     Ok(rx) => rx,
                     Err(err) => {
                         let msg = format!("Не удалось отправить запрос в ACP: {err}");

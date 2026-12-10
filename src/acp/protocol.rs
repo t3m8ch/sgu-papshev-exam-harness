@@ -163,19 +163,42 @@ pub fn build_session_load_request(
     })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PromptImage {
+    pub mime_type: String,
+    pub data_base64: String,
+}
+
 pub fn build_session_prompt_request(id: u64, session_id: &str, text: &str) -> Value {
+    build_session_prompt_request_with_images(id, session_id, text, &[])
+}
+
+pub fn build_session_prompt_request_with_images(
+    id: u64,
+    session_id: &str,
+    text: &str,
+    images: &[PromptImage],
+) -> Value {
+    let mut prompt_blocks: Vec<Value> = Vec::with_capacity(images.len() + 1);
+    for img in images {
+        prompt_blocks.push(json!({
+            "type": "image",
+            "data": img.data_base64,
+            "mimeType": img.mime_type,
+        }));
+    }
+    prompt_blocks.push(json!({
+        "type": "text",
+        "text": text,
+    }));
+
     json!({
         "jsonrpc": "2.0",
         "id": id,
         "method": "session/prompt",
         "params": {
             "sessionId": session_id,
-            "prompt": [
-                {
-                    "type": "text",
-                    "text": text
-                }
-            ]
+            "prompt": prompt_blocks,
         }
     })
 }

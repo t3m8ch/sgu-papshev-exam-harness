@@ -5,8 +5,8 @@ use laravel::db;
 
 use crate::acp::prompts::{clean_user_message_for_prompt, decode_user_message_meta};
 use crate::db::models::{
-    AcpMessageRow, AcpSessionRow, AcpSessionSummary, QuestionRow, QuestionWithSubs, StudyEventRow,
-    SubquestionRow, TutorMemoryRow,
+    AcpMessageAttachmentRow, AcpMessageRow, AcpSessionRow, AcpSessionSummary, QuestionRow,
+    QuestionWithSubs, StudyEventRow, SubquestionRow, TutorMemoryRow,
 };
 
 pub async fn list_questions_with_subs() -> laravel::Result<Vec<QuestionWithSubs>> {
@@ -252,6 +252,7 @@ pub async fn list_acp_session_summaries_for_question(
 
     for sess in sessions {
         let msgs = list_acp_messages(&sess.id).await?;
+        let attachments_map = list_acp_attachments_for_session(&sess.id).await?;
         let message_count = msgs
             .iter()
             .filter(|m| m.role == "user" || m.role == "assistant")
@@ -262,6 +263,7 @@ pub async fn list_acp_session_summaries_for_question(
             .find(|m| m.role == "user")
             .map(|m| {
                 let decoded = decode_user_message_meta(&m.content);
+                let img_count = attachments_map.get(&m.id).map_or(0, Vec::len);
                 if !decoded.body.trim().is_empty() {
                     let clean = clean_user_message_for_prompt(&decoded.body)
                         .lines()
@@ -269,9 +271,18 @@ pub async fn list_acp_session_summaries_for_question(
                         .filter(|l| !l.is_empty())
                         .collect::<Vec<_>>()
                         .join(" ");
-                    truncate_preview(&clean, 72)
+                    let prefixed = if img_count > 0 {
+                        format!("📷 {clean}")
+                    } else {
+                        clean
+                    };
+                    truncate_preview(&prefixed, 72)
                 } else if let Some(q) = decoded.quote {
                     truncate_preview(&q, 72)
+                } else if img_count > 1 {
+                    format!("📷 Фото ({img_count})")
+                } else if img_count == 1 {
+                    "📷 Фото".to_string()
                 } else {
                     String::new()
                 }
@@ -353,6 +364,113 @@ pub async fn list_acp_messages(session_id: &str) -> laravel::Result<Vec<AcpMessa
     .await
 }
 
+pub async fn create_acp_message_attachment(
+    message_id: i64,
+    filename: &str,
+    mime_type: &str,
+    original_name: &str,
+    size_bytes: i64,
+) -> laravel::Result<AcpMessageAttachmentRow> {
+    let now_str = Utc::now().to_rfc3339();
+    let filename_owned = filename.to_string();
+    let mime_owned = mime_type.to_string();
+    let orig_owned = original_name.to_string();
+    let now_clone = now_str.clone();
+
+    let att_id = db::transaction(async move |tx| {
+        db::query!(
+            tx,
+            "INSERT INTO acp_message_attachments (message_id, filename, mime_type, original_name, size_bytes, created_at)
+             VALUES ({message_id}, {filename_owned}, {mime_owned}, {orig_owned}, {size_bytes}, {now_clone})"
+        )
+        .insert()
+        .await?;
+
+        let id: i64 = db::query!(
+            tx,
+            "SELECT id FROM acp_message_attachments WHERE message_id = {message_id} ORDER BY id DESC LIMIT 1"
+        )
+        .scalar()
+        .await?
+        .unwrap_or(0);
+
+        Ok(id)
+    })
+    .await?;
+
+    Ok(AcpMessageAttachmentRow {
+        id: att_id,
+        message_id,
+        filename: filename.to_string(),
+        mime_type: mime_type.to_string(),
+        original_name: original_name.to_string(),
+        size_bytes,
+        created_at: now_str,
+    })
+}
+
+pub async fn list_acp_attachments_for_message(
+    message_id: i64,
+) -> laravel::Result<Vec<AcpMessageAttachmentRow>> {
+    db::query!(
+        "SELECT id, message_id, filename, mime_type, original_name, size_bytes, created_at
+         FROM acp_message_attachments
+         WHERE message_id = {message_id}
+         ORDER BY id ASC"
+    )
+    .select_as()
+    .await
+}
+
+pub async fn list_acp_attachments_for_session(
+    session_id: &str,
+) -> laravel::Result<HashMap<i64, Vec<AcpMessageAttachmentRow>>> {
+    let rows: Vec<AcpMessageAttachmentRow> = db::query!(
+        "SELECT a.id, a.message_id, a.filename, a.mime_type, a.original_name, a.size_bytes, a.created_at
+         FROM acp_message_attachments a
+         INNER JOIN acp_messages m ON m.id = a.message_id
+         WHERE m.session_id = {session_id}
+         ORDER BY a.id ASC"
+    )
+    .select_as()
+    .await?;
+
+    let mut map: HashMap<i64, Vec<AcpMessageAttachmentRow>> = HashMap::new();
+    for row in rows {
+        map.entry(row.message_id).or_default().push(row);
+    }
+    Ok(map)
+}
+
+pub async fn list_acp_attachment_filenames_for_session(
+    session_id: &str,
+) -> laravel::Result<Vec<String>> {
+    let rows: Vec<AcpMessageAttachmentRow> = db::query!(
+        "SELECT a.id, a.message_id, a.filename, a.mime_type, a.original_name, a.size_bytes, a.created_at
+         FROM acp_message_attachments a
+         INNER JOIN acp_messages m ON m.id = a.message_id
+         WHERE m.session_id = {session_id}"
+    )
+    .select_as()
+    .await?;
+    Ok(rows.into_iter().map(|r| r.filename).collect())
+}
+
+pub async fn list_acp_attachment_filenames_after_message(
+    session_id: &str,
+    message_id: i64,
+) -> laravel::Result<Vec<String>> {
+    let rows: Vec<AcpMessageAttachmentRow> = db::query!(
+        "SELECT a.id, a.message_id, a.filename, a.mime_type, a.original_name, a.size_bytes, a.created_at
+         FROM acp_message_attachments a
+         INNER JOIN acp_messages m ON m.id = a.message_id
+         WHERE m.session_id = {session_id} AND m.id > {message_id}"
+    )
+    .select_as()
+    .await?;
+    Ok(rows.into_iter().map(|r| r.filename).collect())
+}
+
 pub async fn delete_acp_session(question_id: i64, session_id: &str) -> laravel::Result<bool> {
     db::transaction(async move |tx| {
         let owns: i64 = db::query!(
@@ -366,6 +484,14 @@ pub async fn delete_acp_session(question_id: i64, session_id: &str) -> laravel::
         if owns == 0 {
             return Ok(false);
         }
+
+        db::query!(
+            tx,
+            "DELETE FROM acp_message_attachments
+             WHERE message_id IN (SELECT id FROM acp_messages WHERE session_id = {session_id})"
+        )
+        .delete()
+        .await?;
 
         db::query!(tx, "DELETE FROM acp_messages WHERE session_id = {session_id}")
             .delete()
@@ -413,6 +539,16 @@ pub async fn edit_acp_user_message_and_truncate(
              WHERE id = {message_id} AND session_id = {session_id_owned}"
         )
         .update()
+        .await?;
+
+        db::query!(
+            tx,
+            "DELETE FROM acp_message_attachments
+             WHERE message_id IN (
+                 SELECT id FROM acp_messages WHERE session_id = {session_id_owned} AND id > {message_id}
+             )"
+        )
+        .delete()
         .await?;
 
         db::query!(

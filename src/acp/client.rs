@@ -11,10 +11,11 @@ use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, mpsc, oneshot};
 
 use crate::acp::protocol::{
-    AcpConfigCatalog, AcpStatus, McpServerConfig, StreamEvent, build_initialize_request,
-    build_permission_response, build_session_cancel_notification, build_session_close_request,
-    build_session_load_request, build_session_new_request, build_session_prompt_request,
-    build_session_set_config_option_request, parse_config_catalog, parse_session_update,
+    AcpConfigCatalog, AcpStatus, McpServerConfig, PromptImage, StreamEvent,
+    build_initialize_request, build_permission_response, build_session_cancel_notification,
+    build_session_close_request, build_session_load_request, build_session_new_request,
+    build_session_prompt_request_with_images, build_session_set_config_option_request,
+    parse_config_catalog, parse_session_update,
 };
 
 #[derive(Debug, Clone)]
@@ -530,6 +531,16 @@ impl AcpManager {
         acp_session_id: &str,
         prompt_text: String,
     ) -> Result<mpsc::UnboundedReceiver<StreamEvent>, String> {
+        self.send_prompt_with_images(acp_session_id, prompt_text, Vec::new())
+            .await
+    }
+
+    pub async fn send_prompt_with_images(
+        &self,
+        acp_session_id: &str,
+        prompt_text: String,
+        images: Vec<PromptImage>,
+    ) -> Result<mpsc::UnboundedReceiver<StreamEvent>, String> {
         let proc = self.ensure_connected().await?;
         let (event_tx, event_rx) = mpsc::unbounded_channel();
 
@@ -544,7 +555,7 @@ impl AcpManager {
         tokio::spawn(async move {
             let res = proc_clone
                 .request(
-                    |id| build_session_prompt_request(id, &sid, &prompt_text),
+                    |id| build_session_prompt_request_with_images(id, &sid, &prompt_text, &images),
                     Duration::from_secs(120),
                 )
                 .await;

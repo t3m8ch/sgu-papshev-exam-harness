@@ -30,7 +30,26 @@
         <blockquote class="border-l-2 border-primary-content/60 pl-2.5 text-xs opacity-90 italic line-clamp-4 whitespace-pre-wrap">{{ user_message.quote }}</blockquote>
       {% endif %}
     {% endif %}
-    <div data-user-msg-display class="space-y-2">{{ user_message.html | safe }}</div>
+    {% if user_message.attachments | length > 0 %}
+      <div class="flex flex-wrap gap-1.5">
+        {% for att in user_message.attachments %}
+          <button
+            type="button"
+            onclick="openDiagramModal('{{ att.url }}', 'Прикреплённое изображение')"
+            class="block overflow-hidden rounded-lg border border-primary-content/30 bg-base-100/20 hover:border-primary-content/75 transition-all cursor-zoom-in"
+            title="{{ att.original_name }} — открыть крупно"
+          >
+            <img
+              src="{{ att.url }}"
+              alt="{{ att.original_name }}"
+              loading="lazy"
+              class="max-h-40 max-w-[200px] object-cover block"
+            />
+          </button>
+        {% endfor %}
+      </div>
+    {% endif %}
+    {% if user_message.html %}<div data-user-msg-display class="space-y-2">{{ user_message.html | safe }}</div>{% else %}<div data-user-msg-display class="hidden"></div>{% endif %}
     <textarea data-user-msg-source hidden>{{ user_message.content }}</textarea>
     <form
       data-user-msg-edit-form
@@ -42,9 +61,10 @@
       <textarea
         name="message"
         rows="2"
-        required
+        {% if user_message.attachments | length == 0 %}required{% endif %}
         data-chat-textarea
         data-edit-textarea
+        placeholder="Подпись к сообщению…"
         class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-base-content text-sm leading-snug max-h-40 resize-none"
       ></textarea>
       <div class="flex items-center justify-end gap-1.5">

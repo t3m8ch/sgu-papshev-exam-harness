@@ -191,7 +191,26 @@
                   <blockquote class="border-l-2 border-primary-content/60 pl-2.5 text-xs opacity-90 italic line-clamp-4 whitespace-pre-wrap">{{ msg.quote }}</blockquote>
                 {% endif %}
               {% endif %}
-              <div data-user-msg-display class="space-y-2">{{ msg.html | safe }}</div>
+              {% if msg.attachments | length > 0 %}
+                <div class="flex flex-wrap gap-1.5">
+                  {% for att in msg.attachments %}
+                    <button
+                      type="button"
+                      onclick="openDiagramModal('{{ att.url }}', 'Прикреплённое изображение')"
+                      class="block overflow-hidden rounded-lg border border-primary-content/30 bg-base-100/20 hover:border-primary-content/75 transition-all cursor-zoom-in"
+                      title="{{ att.original_name }} — открыть крупно"
+                    >
+                      <img
+                        src="{{ att.url }}"
+                        alt="{{ att.original_name }}"
+                        loading="lazy"
+                        class="max-h-40 max-w-[200px] object-cover block"
+                      />
+                    </button>
+                  {% endfor %}
+                </div>
+              {% endif %}
+              {% if msg.html %}<div data-user-msg-display class="space-y-2">{{ msg.html | safe }}</div>{% else %}<div data-user-msg-display class="hidden"></div>{% endif %}
               {% if active_session %}
                 <textarea data-user-msg-source hidden>{{ msg.content }}</textarea>
                 <form
@@ -204,9 +223,10 @@
                   <textarea
                     name="message"
                     rows="2"
-                    required
+                    {% if msg.attachments | length == 0 %}required{% endif %}
                     data-chat-textarea
                     data-edit-textarea
+                    placeholder="Подпись к сообщению…"
                     class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-base-content text-sm leading-snug max-h-40 resize-none"
                   ></textarea>
                   <div class="flex items-center justify-end gap-1.5">
@@ -329,43 +349,95 @@
     <form
       id="ai-reply-form"
       hx-post="/ai/sessions/{{ active_session.id }}/messages"
+      hx-encoding="multipart/form-data"
+      enctype="multipart/form-data"
       hx-target="#ai-chat-log"
       hx-swap="beforeend"
-      hx-on::after-request="if(event.detail.successful){ this.reset(); resetChatTextarea(this); }"
+      hx-on::after-request="if(event.detail.successful){ this.reset(); resetChatTextarea(this); clearAiPhotos(); }"
       class="flex flex-col gap-2 pt-2 border-t border-base-300/70"
     >
+      <input
+        id="ai-photo-input"
+        type="file"
+        name="images[]"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        multiple
+        class="hidden"
+      />
+      <div id="ai-photo-preview" class="hidden flex flex-wrap gap-2"></div>
+      <div id="ai-photo-error" class="hidden text-xs text-error px-1"></div>
       <div class="ai-reply-row flex flex-col gap-2 w-full">
         <textarea
           id="ai-reply-input"
           name="message"
           rows="1"
-          required
           data-chat-textarea
-          placeholder="Ваш ответ или вопрос… (Shift+Enter — перенос, цитаты вставляются прямо сюда)"
+          placeholder="Ваш ответ или вопрос… (Shift+Enter — перенос, Ctrl/Cmd+V — вставить фото)"
           class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-sm leading-snug min-h-[2.25rem] max-h-48 resize-none py-1.5"
         ></textarea>
-        <button type="submit" class="btn btn-sm btn-primary w-full">Отправить</button>
+        <div class="ai-reply-actions flex items-center gap-1.5 w-full">
+          <button
+            id="ai-photo-attach-btn"
+            type="button"
+            onclick="openAiPhotoPicker()"
+            class="btn btn-sm btn-ghost border border-base-300/80 gap-1 shrink-0"
+            title="Прикрепить фото (PNG, JPEG, WebP, GIF; также можно вставить из буфера Ctrl/Cmd+V или перетащить)"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4 opacity-80">
+              <path fill-rule="evenodd" d="M1 8a2 2 0 0 1 2-2h.93a2 2 0 0 0 1.664-.89l.812-1.22A2 2 0 0 1 8.07 3h3.86a2 2 0 0 1 1.664.89l.812 1.22A2 2 0 0 0 16.07 6H17a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8Zm13.5 3a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM10 14a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" clip-rule="evenodd" />
+            </svg>
+            <span class="ai-photo-btn-label text-xs">Фото</span>
+            <span id="ai-photo-count" class="hidden badge badge-xs badge-primary">0</span>
+          </button>
+          <button type="submit" class="btn btn-sm btn-primary flex-1">Отправить</button>
+        </div>
       </div>
     </form>
   {% else %}
     <form
       id="ai-reply-form"
       hx-post="/questions/{{ question.id }}/ai/ask"
+      hx-encoding="multipart/form-data"
+      enctype="multipart/form-data"
       hx-target="#ai-panel"
       hx-swap="outerHTML"
       class="flex flex-col gap-2 pt-2 border-t border-base-300/70"
     >
+      <input
+        id="ai-photo-input"
+        type="file"
+        name="images[]"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        multiple
+        class="hidden"
+      />
+      <div id="ai-photo-preview" class="hidden flex flex-wrap gap-2"></div>
+      <div id="ai-photo-error" class="hidden text-xs text-error px-1"></div>
       <div class="ai-reply-row flex flex-col gap-2 w-full">
         <textarea
           id="ai-reply-input"
           name="message"
           rows="1"
-          required
           data-chat-textarea
-          placeholder="Задать вопрос по билету… (Shift+Enter — перенос)"
+          placeholder="Задать вопрос по билету… (Shift+Enter — перенос, Ctrl/Cmd+V — вставить фото)"
           class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-sm leading-snug min-h-[2.25rem] max-h-48 resize-none py-1.5"
         ></textarea>
-        <button type="submit" class="btn btn-sm btn-primary w-full">Спросить агента</button>
+        <div class="ai-reply-actions flex items-center gap-1.5 w-full">
+          <button
+            id="ai-photo-attach-btn"
+            type="button"
+            onclick="openAiPhotoPicker()"
+            class="btn btn-sm btn-ghost border border-base-300/80 gap-1 shrink-0"
+            title="Прикрепить фото (PNG, JPEG, WebP, GIF; также можно вставить из буфера Ctrl/Cmd+V или перетащить)"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4 opacity-80">
+              <path fill-rule="evenodd" d="M1 8a2 2 0 0 1 2-2h.93a2 2 0 0 0 1.664-.89l.812-1.22A2 2 0 0 1 8.07 3h3.86a2 2 0 0 1 1.664.89l.812 1.22A2 2 0 0 0 16.07 6H17a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8Zm13.5 3a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM10 14a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" clip-rule="evenodd" />
+            </svg>
+            <span class="ai-photo-btn-label text-xs">Фото</span>
+            <span id="ai-photo-count" class="hidden badge badge-xs badge-primary">0</span>
+          </button>
+          <button type="submit" class="btn btn-sm btn-primary flex-1">Спросить агента</button>
+        </div>
       </div>
     </form>
   {% endif %}

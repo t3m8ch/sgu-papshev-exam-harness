@@ -108,7 +108,7 @@
   <dialog id="diagram-modal" class="modal">
     <div class="modal-box max-w-5xl bg-base-100 p-5">
       <div class="flex justify-between items-center mb-3">
-        <span class="text-sm font-medium opacity-70">Просмотр схемы</span>
+        <span id="diagram-modal-title" class="text-sm font-medium opacity-70">Просмотр схемы</span>
         <form method="dialog">
           <button class="btn btn-sm btn-circle btn-ghost">✕</button>
         </form>
@@ -435,7 +435,11 @@
           ev.preventDefault();
           const form = ta.closest("form");
           if (!form) return;
-          if (ta.hasAttribute("required") && !ta.value.trim()) return;
+          const isReplyForm = form.id === "ai-reply-form";
+          const hasPhotos = isReplyForm && pendingAiPhotos.length > 0;
+          if (!ta.value.trim() && !hasPhotos) {
+            if (ta.hasAttribute("required") || isReplyForm) return;
+          }
           if (typeof form.requestSubmit === "function") {
             form.requestSubmit();
           } else {
@@ -601,13 +605,249 @@
       localStorage.setItem("harness-theme", next);
     }
 
-    function openDiagramModal(src) {
+    function openDiagramModal(src, title) {
       const img = document.getElementById("diagram-modal-img");
       const dlg = document.getElementById("diagram-modal");
+      const titleEl = document.getElementById("diagram-modal-title");
+      if (titleEl) {
+        titleEl.textContent = title || "Просмотр схемы";
+      }
       if (img && dlg) {
         img.src = src;
         dlg.showModal();
       }
+    }
+
+    const AI_PHOTO_MAX_COUNT = 6;
+    const AI_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+    const AI_PHOTO_ALLOWED_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+    let pendingAiPhotos = [];
+    let pendingAiPhotoUrls = [];
+    let aiPhotoErrorTimer = null;
+
+    function showAiPhotoError(msg) {
+      const errEl = document.getElementById("ai-photo-error");
+      if (!errEl) return;
+      errEl.textContent = msg;
+      errEl.classList.remove("hidden");
+      if (aiPhotoErrorTimer) clearTimeout(aiPhotoErrorTimer);
+      aiPhotoErrorTimer = setTimeout(() => {
+        const el = document.getElementById("ai-photo-error");
+        if (el) {
+          el.textContent = "";
+          el.classList.add("hidden");
+        }
+      }, 4000);
+    }
+
+    function syncAiPhotoFileInput() {
+      const input = document.getElementById("ai-photo-input");
+      if (!input || typeof DataTransfer === "undefined") return;
+      const dt = new DataTransfer();
+      pendingAiPhotos.forEach((f) => dt.items.add(f));
+      input.files = dt.files;
+    }
+
+    function renderAiPhotoPreviews() {
+      const preview = document.getElementById("ai-photo-preview");
+      const countBadge = document.getElementById("ai-photo-count");
+      const log = document.getElementById("ai-chat-log");
+      const stick = log ? isNearBottom(log, 24) : false;
+
+      pendingAiPhotoUrls.forEach((u) => URL.revokeObjectURL(u));
+      pendingAiPhotoUrls = [];
+
+      if (countBadge) {
+        if (pendingAiPhotos.length > 0) {
+          countBadge.textContent = String(pendingAiPhotos.length);
+          countBadge.classList.remove("hidden");
+        } else {
+          countBadge.textContent = "0";
+          countBadge.classList.add("hidden");
+        }
+      }
+
+      if (!preview) return;
+      preview.innerHTML = "";
+      if (pendingAiPhotos.length === 0) {
+        preview.classList.add("hidden");
+        return;
+      }
+
+      preview.classList.remove("hidden");
+      pendingAiPhotos.forEach((file, idx) => {
+        const url = URL.createObjectURL(file);
+        pendingAiPhotoUrls.push(url);
+
+        const wrap = document.createElement("div");
+        wrap.className = "relative group rounded-lg border border-base-300 bg-base-200/70 p-1";
+
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = file.name || "Фото";
+        img.title = file.name || "Фото";
+        img.className = "h-14 w-14 object-cover rounded-md block cursor-zoom-in";
+        img.addEventListener("click", () => openDiagramModal(url, file.name || "Предпросмотр фото"));
+
+        const rm = document.createElement("button");
+        rm.type = "button";
+        rm.className = "absolute -top-1.5 -right-1.5 btn btn-xs btn-circle btn-error h-5 w-5 min-h-0 text-[10px] leading-none shadow";
+        rm.textContent = "✕";
+        rm.title = "Убрать фото";
+        rm.addEventListener("click", () => removeAiPhoto(idx));
+
+        wrap.appendChild(img);
+        wrap.appendChild(rm);
+        preview.appendChild(wrap);
+      });
+
+      if (stick && log) {
+        log.scrollTop = log.scrollHeight;
+      }
+    }
+
+    function openAiPhotoPicker() {
+      const input = document.getElementById("ai-photo-input");
+      if (input) input.click();
+    }
+
+    function addAiPhotoFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      const incoming = Array.from(fileList);
+      let rejectedType = false;
+      let rejectedSize = false;
+      let hitLimit = false;
+
+      for (const file of incoming) {
+        if (!file) continue;
+        const mime = (file.type || "").toLowerCase();
+        if (!AI_PHOTO_ALLOWED_TYPES.has(mime)) {
+          rejectedType = true;
+          continue;
+        }
+        if (file.size === 0 || file.size > AI_PHOTO_MAX_BYTES) {
+          rejectedSize = true;
+          continue;
+        }
+        if (pendingAiPhotos.length >= AI_PHOTO_MAX_COUNT) {
+          hitLimit = true;
+          break;
+        }
+        // Normalize clipboard paste filenames so they look nice in tooltips
+        let normalized = file;
+        if (!file.name || file.name === "image.png") {
+          const ext = mime === "image/jpeg" ? "jpg" : mime === "image/webp" ? "webp" : mime === "image/gif" ? "gif" : "png";
+          try {
+            normalized = new File([file], "photo-" + (pendingAiPhotos.length + 1) + "." + ext, { type: mime });
+          } catch (_) {}
+        }
+        pendingAiPhotos.push(normalized);
+      }
+
+      syncAiPhotoFileInput();
+      renderAiPhotoPreviews();
+
+      if (hitLimit) {
+        showAiPhotoError("Можно прикрепить не более " + AI_PHOTO_MAX_COUNT + " фото за одно сообщение.");
+      } else if (rejectedSize) {
+        showAiPhotoError("Фото слишком большое (максимум 10 МБ на файл).");
+      } else if (rejectedType) {
+        showAiPhotoError("Поддерживаются только изображения PNG, JPEG, WebP и GIF.");
+      }
+    }
+
+    function removeAiPhoto(index) {
+      if (index < 0 || index >= pendingAiPhotos.length) return;
+      pendingAiPhotos.splice(index, 1);
+      syncAiPhotoFileInput();
+      renderAiPhotoPreviews();
+    }
+
+    function clearAiPhotos() {
+      pendingAiPhotos = [];
+      pendingAiPhotoUrls.forEach((u) => URL.revokeObjectURL(u));
+      pendingAiPhotoUrls = [];
+      const input = document.getElementById("ai-photo-input");
+      if (input) input.value = "";
+      renderAiPhotoPreviews();
+    }
+
+    function initAiPhotoUpload() {
+      document.addEventListener("change", (ev) => {
+        const target = ev.target;
+        if (target && target.id === "ai-photo-input" && target.files && target.files.length > 0) {
+          const chosen = Array.from(target.files);
+          addAiPhotoFiles(chosen);
+        }
+      });
+
+      document.addEventListener("paste", (ev) => {
+        const panel = ev.target && ev.target.closest ? ev.target.closest("#ai-panel") : null;
+        if (!panel || !ev.clipboardData || !ev.clipboardData.items) return;
+        const pastedImages = [];
+        for (const item of Array.from(ev.clipboardData.items)) {
+          if (item.kind === "file" && item.type && item.type.startsWith("image/")) {
+            const f = item.getAsFile();
+            if (f) pastedImages.push(f);
+          }
+        }
+        if (pastedImages.length > 0) {
+          const hasText = Boolean(ev.clipboardData.getData("text/plain"));
+          if (!hasText) ev.preventDefault();
+          addAiPhotoFiles(pastedImages);
+        }
+      });
+
+      let dragDepth = 0;
+      const isFileDrag = (ev) =>
+        ev.dataTransfer && Array.from(ev.dataTransfer.types || []).includes("Files");
+
+      document.addEventListener("dragenter", (ev) => {
+        const panel = ev.target && ev.target.closest ? ev.target.closest("#ai-panel") : null;
+        if (!panel || !isFileDrag(ev)) return;
+        ev.preventDefault();
+        dragDepth += 1;
+        panel.classList.add("ai-drop-active");
+      });
+
+      document.addEventListener("dragover", (ev) => {
+        const panel = ev.target && ev.target.closest ? ev.target.closest("#ai-panel") : null;
+        if (!panel || !isFileDrag(ev)) return;
+        ev.preventDefault();
+        if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy";
+      });
+
+      document.addEventListener("dragleave", (ev) => {
+        const panel = ev.target && ev.target.closest ? ev.target.closest("#ai-panel") : null;
+        if (!panel || !isFileDrag(ev)) return;
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) panel.classList.remove("ai-drop-active");
+      });
+
+      document.addEventListener("drop", (ev) => {
+        const panel = ev.target && ev.target.closest ? ev.target.closest("#ai-panel") : null;
+        if (!panel || !isFileDrag(ev)) return;
+        ev.preventDefault();
+        dragDepth = 0;
+        panel.classList.remove("ai-drop-active");
+        if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length > 0) {
+          addAiPhotoFiles(ev.dataTransfer.files);
+        }
+      });
+
+      document.addEventListener("submit", (ev) => {
+        const form = ev.target;
+        if (!form || form.id !== "ai-reply-form") return;
+        const ta = form.querySelector("#ai-reply-input");
+        const hasText = ta && ta.value.trim().length > 0;
+        if (!hasText && pendingAiPhotos.length === 0) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          if (ta) ta.focus();
+          return;
+        }
+        syncAiPhotoFileInput();
+      }, true);
     }
 
     function initAcpStreams(root) {
@@ -908,6 +1148,7 @@
       initNotesAskSelection();
       initAiChatQuoteSelection();
       initChatTextareas();
+      initAiPhotoUpload();
       syncComposerStopBar();
     });
     document.body.addEventListener("htmx:beforeSwap", (ev) => {
@@ -922,6 +1163,10 @@
       initAcpStreams(ev.target);
       highlightCodeBlocks(ev.target);
       syncComposerStopBar();
+      const swappedId = (ev.detail && ev.detail.target && ev.detail.target.id) || (ev.target && ev.target.id);
+      if (swappedId === "ai-panel") {
+        clearAiPhotos();
+      }
       if (pendingChatAutoScroll) {
         pendingChatAutoScroll = false;
         const log = document.getElementById("ai-chat-log");

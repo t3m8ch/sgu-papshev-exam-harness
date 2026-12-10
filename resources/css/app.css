@@ -431,10 +431,22 @@ body.ai-expanded #ai-panel #ai-reply-form .ai-reply-row {
   align-items: flex-end;
 }
 
+body.ai-expanded #ai-panel #ai-reply-form .ai-reply-actions {
+  width: auto;
+  flex-shrink: 0;
+}
+
 body.ai-expanded #ai-panel #ai-reply-form .ai-reply-row button[type="submit"] {
   width: auto;
+  flex: 0 0 auto;
   padding-left: 1.25rem;
   padding-right: 1.25rem;
+}
+
+#ai-panel.ai-drop-active {
+  outline: 2px dashed var(--color-primary);
+  outline-offset: -4px;
+  background-color: color-mix(in oklab, var(--color-primary) 5%, var(--color-base-100));
 }
 
 @keyframes aiMsgFlash {
