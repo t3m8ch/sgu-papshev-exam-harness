@@ -335,6 +335,22 @@
   margin-top: 0.75rem;
   margin-bottom: 0.35rem;
 }
+.ai-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.75rem 0;
+  font-size: 0.9em;
+}
+.ai-markdown th, .ai-markdown td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.45rem 0.65rem;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-base-content) 14%, transparent);
+}
+.ai-markdown th {
+  font-weight: 600;
+  background: color-mix(in oklab, var(--color-base-content) 6%, transparent);
+}
 
 /* HTMX loading indicator */
 .htmx-indicator {
@@ -356,6 +372,11 @@ body.ai-expanded {
 
 body.ai-expanded #ai-expand-backdrop {
   display: block;
+}
+
+body.ai-expanded #ai-aside {
+  position: static !important;
+  z-index: auto;
 }
 
 body.ai-expanded #ai-panel {
