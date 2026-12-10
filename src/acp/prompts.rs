@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::db::models::{AcpMessageRow, QuestionWithSubs, SubquestionRow, familiarity_label};
+use crate::domain::typst_render::html_escape;
 
 const QUOTE_PREFIX: &str = "[[QUOTE]]";
 const QUOTE_MSG_PREFIX: &str = "[[QUOTE:msg=";
@@ -11,6 +12,149 @@ pub struct DecodedUserMessage {
     pub quote: Option<String>,
     pub quote_msg_id: Option<i64>,
     pub body: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UserMessageBlock {
+    Text(String),
+    Quote { text: String, msg_id: Option<i64> },
+}
+
+fn parse_ai_quote_ref(line_after_gt: &str) -> (Option<i64>, &str) {
+    let trimmed = line_after_gt.trim_start();
+    if let Some(rest) = trimmed.strip_prefix("[ai#")
+        && let Some((id_str, after)) = rest.split_once(']')
+        && let Ok(id) = id_str.parse::<i64>()
+        && id > 0
+    {
+        return (Some(id), after.strip_prefix(' ').unwrap_or(after));
+    }
+    (None, line_after_gt)
+}
+
+/// Splits a user message body into interleaved plain-text and inline `> ...` / `> [ai#ID] ...` quote blocks.
+pub fn parse_user_message_blocks(body: &str) -> Vec<UserMessageBlock> {
+    let mut blocks: Vec<UserMessageBlock> = Vec::new();
+    let mut text_lines: Vec<&str> = Vec::new();
+    let mut quote_lines: Vec<String> = Vec::new();
+    let mut quote_msg_id: Option<i64> = None;
+    let mut in_quote = false;
+
+    let flush_text = |buf: &mut Vec<&str>, out: &mut Vec<UserMessageBlock>| {
+        let joined = buf.join("\n");
+        let trimmed = joined.trim_matches('\n');
+        if !trimmed.trim().is_empty() {
+            out.push(UserMessageBlock::Text(trimmed.to_string()));
+        }
+        buf.clear();
+    };
+
+    let flush_quote = |buf: &mut Vec<String>,
+                       mid: &mut Option<i64>,
+                       out: &mut Vec<UserMessageBlock>| {
+        let joined = buf.join("\n").trim().to_string();
+        if !joined.is_empty() {
+            out.push(UserMessageBlock::Quote {
+                text: joined,
+                msg_id: mid.take(),
+            });
+        } else {
+            *mid = None;
+        }
+        buf.clear();
+    };
+
+    for raw_line in body.lines() {
+        let trimmed_start = raw_line.trim_start();
+        if let Some(after_gt_raw) = trimmed_start.strip_prefix('>') {
+            let after_gt = after_gt_raw.strip_prefix(' ').unwrap_or(after_gt_raw);
+            let (line_ref_id, clean_line) = parse_ai_quote_ref(after_gt);
+
+            if !in_quote {
+                flush_text(&mut text_lines, &mut blocks);
+                in_quote = true;
+                quote_msg_id = line_ref_id;
+                quote_lines.push(clean_line.to_string());
+            } else if line_ref_id.is_some() {
+                // Adjacent `> [ai#ID]` starts a separate clickable quote block
+                flush_quote(&mut quote_lines, &mut quote_msg_id, &mut blocks);
+                quote_msg_id = line_ref_id;
+                quote_lines.push(clean_line.to_string());
+            } else {
+                quote_lines.push(after_gt.to_string());
+            }
+        } else {
+            if in_quote {
+                flush_quote(&mut quote_lines, &mut quote_msg_id, &mut blocks);
+                in_quote = false;
+            }
+            text_lines.push(raw_line);
+        }
+    }
+
+    if in_quote {
+        flush_quote(&mut quote_lines, &mut quote_msg_id, &mut blocks);
+    } else {
+        flush_text(&mut text_lines, &mut blocks);
+    }
+
+    blocks
+}
+
+/// Renders a user message body (with interleaved text and inline quotes) into safe HTML.
+pub fn render_user_message_html(body: &str) -> String {
+    let blocks = parse_user_message_blocks(body);
+    if blocks.is_empty() {
+        return format!(
+            r#"<div class="whitespace-pre-wrap">{}</div>"#,
+            html_escape(body)
+        );
+    }
+
+    let mut html = String::new();
+    for block in blocks {
+        match block {
+            UserMessageBlock::Text(text) => {
+                html.push_str(r#"<div class="whitespace-pre-wrap">"#);
+                html.push_str(&html_escape(&text));
+                html.push_str("</div>");
+            }
+            UserMessageBlock::Quote {
+                text,
+                msg_id: Some(mid),
+            } => {
+                html.push_str(&format!(
+                    r#"<button type="button" onclick="jumpToAiMessage({mid})" data-jump-msg-id="{mid}" class="block w-full text-left border-l-2 border-primary-content/70 bg-primary-content/10 hover:bg-primary-content/20 rounded-r-md px-2.5 py-1.5 text-xs transition-colors cursor-pointer" title="Перейти к цитируемому сообщению ИИ"><span class="block text-[10px] uppercase tracking-wider opacity-75 mb-0.5">↩ Цитата из ответа ИИ</span><span class="block italic line-clamp-4 whitespace-pre-wrap opacity-95">{}</span></button>"#,
+                    html_escape(&text)
+                ));
+            }
+            UserMessageBlock::Quote { text, msg_id: None } => {
+                html.push_str(&format!(
+                    r#"<blockquote class="border-l-2 border-primary-content/60 bg-primary-content/10 rounded-r-md px-2.5 py-1.5 text-xs opacity-90 italic line-clamp-4 whitespace-pre-wrap">{}</blockquote>"#,
+                    html_escape(&text)
+                ));
+            }
+        }
+    }
+    html
+}
+
+/// Strips internal `[ai#ID]` markers from inline quotes so the LLM receives clean Markdown quotes.
+pub fn clean_user_message_for_prompt(body: &str) -> String {
+    body.lines()
+        .map(|line| {
+            let trimmed_start = line.trim_start();
+            if let Some(after_gt_raw) = trimmed_start.strip_prefix('>') {
+                let after_gt = after_gt_raw.strip_prefix(' ').unwrap_or(after_gt_raw);
+                let (ref_id, clean) = parse_ai_quote_ref(after_gt);
+                if ref_id.is_some() {
+                    return format!("> {clean}");
+                }
+            }
+            line.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -283,7 +427,7 @@ pub fn build_ask_prompt(
          {ctx}{course_map}{quote_section}\n\
          ## Вопрос студента:\n{}\n\n\
          ## Инструкция:\nОтветь чётко, по существу и без воды, опираясь на конспект билета (и другие билеты в `data/tickets/sections/`, если студент спрашивает про них — указывай номера вопросов и билетов). Если студент выделил конкретный фрагмент, сфокусируй объяснение именно на нём.",
-        user_question.trim()
+        clean_user_message_for_prompt(user_question.trim())
     );
 
     (stored_display, full_prompt)
@@ -310,13 +454,13 @@ pub fn build_ask_followup_prompt(
         None => String::new(),
     };
 
+    let cleaned_q = clean_user_message_for_prompt(user_question.trim());
     format!(
         "Контекст: вопрос №{} «{}» (режим: вопрос по конспекту).{quote_section}\n\
-         Вопрос студента:\n{}\n\n\
+         Вопрос студента:\n{cleaned_q}\n\n\
          Ответь чётко и понятно на русском языке в Markdown с опорой на конспект билета.",
         question.id,
         question.title,
-        user_question.trim(),
     )
 }
 
@@ -346,14 +490,14 @@ pub fn build_followup_prompt(
         None => String::new(),
     };
 
+    let cleaned_msg = clean_user_message_for_prompt(user_message.trim());
     format!(
         "Контекст: вопрос №{} «{}» (режим: {}).{quote_section}\n\
-         Ответ студента / реплика:\n{}\n\n\
+         Ответ студента / реплика:\n{cleaned_msg}\n\n\
          Ответь по существу на русском языке в Markdown. Если это проверка знаний или тренировка структуры — оцени ответ, укажи пробелы по конспекту, предложи уровень ознакомления (0/1/2) и при необходимости задай следующий вопрос.",
         question.id,
         question.title,
         mode.display_title(),
-        user_message.trim(),
     )
 }
 
@@ -383,13 +527,14 @@ pub fn build_recovery_prompt(
             .map(|m| {
                 if m.role == "user" {
                     let (q, body) = decode_user_message_with_quote(&m.content);
+                    let clean_body = clean_user_message_for_prompt(&body);
                     match q {
                         Some(quote) => format!(
                             "**Студент** (цитата: «{}»):\n{}",
                             truncate_chars(&quote, 400),
-                            truncate_chars(&body, 1_500)
+                            truncate_chars(&clean_body, 1_500)
                         ),
-                        None => format!("**Студент**:\n{}", truncate_chars(&body, 1_500)),
+                        None => format!("**Студент**:\n{}", truncate_chars(&clean_body, 1_500)),
                     }
                 } else {
                     format!("**Тьютор**:\n{}", truncate_chars(&m.content, 2_500))
@@ -424,6 +569,6 @@ pub fn build_recovery_prompt(
          ## Новое сообщение студента (режим: {}):\n{}\n\n\
          ## Инструкция:\n{mode_hint}",
         mode.display_title(),
-        latest_user_message.trim(),
+        clean_user_message_for_prompt(latest_user_message.trim()),
     )
 }

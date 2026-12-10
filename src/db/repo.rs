@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Local, Utc};
 use laravel::db;
 
-use crate::acp::prompts::decode_user_message_meta;
+use crate::acp::prompts::{clean_user_message_for_prompt, decode_user_message_meta};
 use crate::db::models::{
     AcpMessageRow, AcpSessionRow, AcpSessionSummary, QuestionRow, QuestionWithSubs, StudyEventRow,
     SubquestionRow,
@@ -263,7 +263,13 @@ pub async fn list_acp_session_summaries_for_question(
             .map(|m| {
                 let decoded = decode_user_message_meta(&m.content);
                 if !decoded.body.trim().is_empty() {
-                    truncate_preview(&decoded.body, 72)
+                    let clean = clean_user_message_for_prompt(&decoded.body)
+                        .lines()
+                        .map(|l| l.trim_start().trim_start_matches('>').trim())
+                        .filter(|l| !l.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    truncate_preview(&clean, 72)
                 } else if let Some(q) = decoded.quote {
                     truncate_preview(&q, 72)
                 } else {

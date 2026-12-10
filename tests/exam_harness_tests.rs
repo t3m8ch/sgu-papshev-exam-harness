@@ -9,9 +9,10 @@ use serde_json::Value;
 
 use sgu_papshev_exam_harness::acp::client::{AcpConfig, AcpManager};
 use sgu_papshev_exam_harness::acp::prompts::{
-    TutorMode, build_ask_prompt, build_recovery_prompt, decode_user_message_meta,
-    decode_user_message_with_quote, encode_user_message_with_quote,
-    encode_user_message_with_quote_ref,
+    TutorMode, UserMessageBlock, build_ask_prompt, build_recovery_prompt,
+    clean_user_message_for_prompt, decode_user_message_meta, decode_user_message_with_quote,
+    encode_user_message_with_quote, encode_user_message_with_quote_ref,
+    parse_user_message_blocks, render_user_message_html,
 };
 use sgu_papshev_exam_harness::acp::protocol::{
     AcpStatus, StreamEvent, build_permission_response, parse_session_update,
@@ -787,6 +788,43 @@ fn test_ask_prompt_and_quote_roundtrip() {
     assert_eq!(meta.quote.as_deref(), Some("Ответ ИИ про ГОСТ"));
     assert_eq!(meta.quote_msg_id, Some(42));
     assert_eq!(meta.body, "Уточни деталь");
+
+    // Inline multi-quote parsing, rendering, XSS escaping, and prompt cleanup
+    let multi = "Сначала текст\n> [ai#10] Первая цитата\n> продолжение первой\nПотом ещё текст\n> [ai#12] Вторая цитата <script>x</script>\n> [ai#15] Третья вплотную\n> Обычная цитата\nФинал";
+    let blocks = parse_user_message_blocks(multi);
+    assert_eq!(
+        blocks,
+        vec![
+            UserMessageBlock::Text("Сначала текст".to_string()),
+            UserMessageBlock::Quote {
+                text: "Первая цитата\nпродолжение первой".to_string(),
+                msg_id: Some(10),
+            },
+            UserMessageBlock::Text("Потом ещё текст".to_string()),
+            UserMessageBlock::Quote {
+                text: "Вторая цитата <script>x</script>".to_string(),
+                msg_id: Some(12),
+            },
+            UserMessageBlock::Quote {
+                text: "Третья вплотную\nОбычная цитата".to_string(),
+                msg_id: Some(15),
+            },
+            UserMessageBlock::Text("Финал".to_string()),
+        ]
+    );
+
+    let rendered = render_user_message_html(multi);
+    assert!(rendered.contains(r#"onclick="jumpToAiMessage(10)""#));
+    assert!(rendered.contains(r#"onclick="jumpToAiMessage(12)""#));
+    assert!(rendered.contains(r#"onclick="jumpToAiMessage(15)""#));
+    assert!(!rendered.contains("[ai#10]"));
+    assert!(!rendered.contains("<script>"));
+    assert!(rendered.contains("&lt;script&gt;"));
+
+    let cleaned = clean_user_message_for_prompt(multi);
+    assert!(!cleaned.contains("[ai#10]"));
+    assert!(cleaned.contains("> Первая цитата"));
+    assert!(cleaned.contains("> Вторая цитата"));
 }
 
 #[laravel::test(app = test_app)]
@@ -881,19 +919,26 @@ async fn test_http_routes_and_htmx_familiarity_update(app: Application) {
         .assert_see_html(&format!(r#"id="ai-msg-{}""#, ai_msg.id))
         .assert_see_html("<textarea data-md-source hidden>## Заголовок\n- Пункт **1**</textarea>");
 
-    // Send a follow-up quoting the assistant message and verify clickable jump-to-message link
+    // Send a follow-up with multiple inline quotes interleaved with text and verify both clickable jump buttons render
+    let ai_msg_2 = repo::append_acp_message(&sid, "assistant", "Второй ответ ИИ про серверы")
+        .await
+        .unwrap();
+    let multi_quote_body = format!(
+        "Смотри, тут было:\n> [ai#{}] Пункт 1\nА потом ты добавил:\n> [ai#{}] Второй ответ ИИ про серверы\nРаскрой пункт 1 подробнее",
+        ai_msg.id, ai_msg_2.id
+    );
     app.post(&format!("/ai/sessions/{sid}/messages"))
         .header("sec-fetch-site", "same-origin")
-        .form(&[
-            ("quote", "Пункт 1"),
-            ("quote_msg_id", &ai_msg.id.to_string()),
-            ("message", "Раскрой пункт 1 подробнее"),
-        ])
+        .form(&[("message", multi_quote_body.as_str())])
         .await
         .assert_ok()
+        .assert_see("Смотри, тут было:")
         .assert_see("Пункт 1")
+        .assert_see("Второй ответ ИИ про серверы")
         .assert_see("Раскрой пункт 1 подробнее")
-        .assert_see_html(&format!(r#"onclick="jumpToAiMessage({})""#, ai_msg.id));
+        .assert_see_html(r#"<span class="block italic line-clamp-4 whitespace-pre-wrap opacity-95">Пункт 1</span>"#)
+        .assert_see_html(&format!(r#"onclick="jumpToAiMessage({})""#, ai_msg.id))
+        .assert_see_html(&format!(r#"onclick="jumpToAiMessage({})""#, ai_msg_2.id));
 
     // Clear the active session: UI resets to clean chat, but the old chat is preserved in SQLite and shown in the chats list
     app.post(&format!("/questions/1/ai/session/{sid}/clear"))

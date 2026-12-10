@@ -30,7 +30,7 @@
         <blockquote class="border-l-2 border-primary-content/60 pl-2.5 text-xs opacity-90 italic line-clamp-4 whitespace-pre-wrap">{{ user_message.quote }}</blockquote>
       {% endif %}
     {% endif %}
-    <div data-user-msg-display class="whitespace-pre-wrap">{{ user_message.content }}</div>
+    <div data-user-msg-display class="space-y-2">{{ user_message.html | safe }}</div>
     <textarea data-user-msg-source hidden>{{ user_message.content }}</textarea>
     <form
       data-user-msg-edit-form

@@ -63,6 +63,8 @@ pub fn render_ai_message(m: AcpMessageRow) -> RenderedAiMessage {
     };
     let html = if m.role == "assistant" {
         markdown_to_html(&content)
+    } else if m.role == "user" {
+        crate::acp::prompts::render_user_message_html(&content)
     } else {
         String::new()
     };

@@ -188,7 +188,7 @@
                   <blockquote class="border-l-2 border-primary-content/60 pl-2.5 text-xs opacity-90 italic line-clamp-4 whitespace-pre-wrap">{{ msg.quote }}</blockquote>
                 {% endif %}
               {% endif %}
-              <div data-user-msg-display class="whitespace-pre-wrap">{{ msg.content }}</div>
+              <div data-user-msg-display class="space-y-2">{{ msg.html | safe }}</div>
               {% if active_session %}
                 <textarea data-user-msg-source hidden>{{ msg.content }}</textarea>
                 <form
@@ -328,28 +328,9 @@
       hx-post="/ai/sessions/{{ active_session.id }}/messages"
       hx-target="#ai-chat-log"
       hx-swap="beforeend"
-      hx-on::after-request="if(event.detail.successful){ this.reset(); clearReplyQuote(); resetChatTextarea(this); }"
+      hx-on::after-request="if(event.detail.successful){ this.reset(); resetChatTextarea(this); }"
       class="flex flex-col gap-2 pt-2 border-t border-base-300/70"
     >
-      <div
-        id="ai-reply-quote-bar"
-        class="hidden w-full rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-2 text-xs flex items-start justify-between gap-2"
-      >
-        <div class="min-w-0 flex-1 border-l-2 border-primary/70 pl-2">
-          <div class="text-[11px] font-medium opacity-75 mb-0.5">Цитата из ответа ИИ</div>
-          <div id="ai-reply-quote-preview" class="line-clamp-3 whitespace-pre-wrap opacity-90 break-words"></div>
-        </div>
-        <button
-          type="button"
-          onclick="clearReplyQuote()"
-          class="btn btn-ghost btn-xs btn-circle shrink-0 opacity-70 hover:opacity-100"
-          title="Убрать цитату"
-        >
-          ✕
-        </button>
-      </div>
-      <input type="hidden" name="quote" id="ai-reply-quote-input" value="" />
-      <input type="hidden" name="quote_msg_id" id="ai-reply-quote-msg-id" value="" />
       <div class="ai-reply-row flex flex-col gap-2 w-full">
         <textarea
           id="ai-reply-input"
@@ -357,8 +338,8 @@
           rows="1"
           required
           data-chat-textarea
-          placeholder="Ваш ответ или вопрос… (Shift+Enter — новая строка)"
-          class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-sm leading-snug min-h-[2.25rem] max-h-40 resize-none py-1.5"
+          placeholder="Ваш ответ или вопрос… (Shift+Enter — перенос, цитаты вставляются прямо сюда)"
+          class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-sm leading-snug min-h-[2.25rem] max-h-48 resize-none py-1.5"
         ></textarea>
         <button type="submit" class="btn btn-sm btn-primary w-full">Отправить</button>
       </div>
@@ -378,8 +359,8 @@
           rows="1"
           required
           data-chat-textarea
-          placeholder="Задать вопрос по билету… (Shift+Enter — новая строка)"
-          class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-sm leading-snug min-h-[2.25rem] max-h-40 resize-none py-1.5"
+          placeholder="Задать вопрос по билету… (Shift+Enter — перенос)"
+          class="textarea textarea-sm textarea-bordered w-full bg-base-100 text-sm leading-snug min-h-[2.25rem] max-h-48 resize-none py-1.5"
         ></textarea>
         <button type="submit" class="btn btn-sm btn-primary w-full">Спросить агента</button>
       </div>

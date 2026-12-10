@@ -231,10 +231,12 @@
       } catch (_) {}
     }
 
+    let activeChatTextarea = null;
+
     function autoResizeTextarea(ta) {
       if (!ta) return;
       ta.style.height = "auto";
-      ta.style.height = Math.min(ta.scrollHeight, 160) + "px";
+      ta.style.height = Math.min(ta.scrollHeight, 192) + "px";
     }
 
     function resetChatTextarea(container) {
@@ -243,6 +245,52 @@
         ta.style.height = "";
       });
     }
+
+    function formatInlineQuote(text, msgId) {
+      const clean = (text || "").replace(/\r\n/g, "\n").trim().slice(0, 1500);
+      if (!clean) return "";
+      const lines = clean.split("\n");
+      const firstPrefix = msgId ? "> [ai#" + msgId + "] " : "> ";
+      return lines
+        .map((line, idx) => (idx === 0 ? firstPrefix + line : "> " + line))
+        .join("\n");
+    }
+
+    function resolveTargetChatTextarea() {
+      if (
+        activeChatTextarea &&
+        document.body.contains(activeChatTextarea) &&
+        !activeChatTextarea.closest(".hidden")
+      ) {
+        return activeChatTextarea;
+      }
+      return document.getElementById("ai-reply-input");
+    }
+
+    function setReplyQuote(text, msgId) {
+      const ta = resolveTargetChatTextarea();
+      const block = formatInlineQuote(text, msgId);
+      if (!ta || !block) return;
+
+      const val = ta.value || "";
+      const start = typeof ta.selectionStart === "number" ? ta.selectionStart : val.length;
+      const end = typeof ta.selectionEnd === "number" ? ta.selectionEnd : val.length;
+      const before = val.slice(0, start);
+      const after = val.slice(end);
+
+      const lead = before.length === 0 || before.endsWith("\n") ? "" : "\n";
+      const trail = after.length === 0 ? "\n" : after.startsWith("\n") ? "" : "\n";
+      const insertion = lead + block + trail;
+
+      ta.value = before + insertion + after;
+      const caret = before.length + insertion.length;
+      ta.focus();
+      ta.setSelectionRange(caret, caret);
+      autoResizeTextarea(ta);
+      ta.scrollTop = ta.scrollHeight;
+    }
+
+    function clearReplyQuote() {}
 
     function openEditUserMessage(btn) {
       const chat = btn.closest(".chat[data-user-msg-id]");
@@ -271,6 +319,13 @@
     }
 
     function initChatTextareas() {
+      document.addEventListener("focusin", (ev) => {
+        const ta = ev.target;
+        if (ta && ta.matches && ta.matches("#ai-panel textarea[data-chat-textarea]")) {
+          activeChatTextarea = ta;
+        }
+      });
+
       document.addEventListener("input", (ev) => {
         const ta = ev.target;
         if (ta && ta.matches && ta.matches("textarea[data-chat-textarea]")) {
@@ -311,34 +366,6 @@
       } else {
         drawer.classList.toggle("hidden");
       }
-    }
-
-    function setReplyQuote(text, msgId) {
-      const clean = (text || "").trim().slice(0, 1500);
-      if (!clean) return;
-      const bar = document.getElementById("ai-reply-quote-bar");
-      const preview = document.getElementById("ai-reply-quote-preview");
-      const quoteInput = document.getElementById("ai-reply-quote-input");
-      const msgIdInput = document.getElementById("ai-reply-quote-msg-id");
-      const replyInput = document.getElementById("ai-reply-input");
-      if (!bar || !preview || !quoteInput || !msgIdInput) return;
-
-      quoteInput.value = clean;
-      msgIdInput.value = msgId ? String(msgId) : "";
-      preview.textContent = clean;
-      bar.classList.remove("hidden");
-      if (replyInput) replyInput.focus();
-    }
-
-    function clearReplyQuote() {
-      const bar = document.getElementById("ai-reply-quote-bar");
-      const preview = document.getElementById("ai-reply-quote-preview");
-      const quoteInput = document.getElementById("ai-reply-quote-input");
-      const msgIdInput = document.getElementById("ai-reply-quote-msg-id");
-      if (quoteInput) quoteInput.value = "";
-      if (msgIdInput) msgIdInput.value = "";
-      if (preview) preview.textContent = "";
-      if (bar) bar.classList.add("hidden");
     }
 
     function quoteAiMessage(btn) {
@@ -609,6 +636,7 @@
       const form = document.getElementById("notes-ask-form");
       const input = document.getElementById("notes-ask-input");
       const closeBtn = document.getElementById("notes-ask-close");
+      const insertChatBtn = document.getElementById("notes-insert-chat-btn");
       if (!notes || !fab || !popover || !form || !input) return;
 
       const questionId = notes.getAttribute("data-question-id");
@@ -736,6 +764,22 @@
         closeBtn.addEventListener("click", () => {
           hidePopover();
           hideFab();
+        });
+      }
+
+      if (insertChatBtn) {
+        insertChatBtn.addEventListener("click", () => {
+          if (!activeQuote) return;
+          const quote = activeQuote;
+          hidePopover();
+          hideFab();
+          const sel = window.getSelection();
+          if (sel) sel.removeAllRanges();
+          const replyTa = document.getElementById("ai-reply-input");
+          if (replyTa) {
+            activeChatTextarea = replyTa;
+            setReplyQuote(quote, null);
+          }
         });
       }
 
