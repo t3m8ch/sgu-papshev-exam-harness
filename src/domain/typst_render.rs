@@ -194,10 +194,59 @@ fn should_skip_layout_line(trimmed: &str) -> bool {
         || trimmed.starts_with("figure(")
 }
 
+fn render_code_block(lang: &str, lines: &[String]) -> String {
+    // Strip common leading indentation (e.g. if a code fence lived inside a `#block[...]`)
+    let min_indent = lines
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.len() - l.trim_start_matches(' ').len())
+        .min()
+        .unwrap_or(0);
+
+    let dedented: String = lines
+        .iter()
+        .map(|l| {
+            if l.len() >= min_indent && l.as_bytes()[..min_indent].iter().all(|&b| b == b' ') {
+                &l[min_indent..]
+            } else {
+                l.as_str()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    let escaped_code = html_escape(&dedented);
+    let clean_lang = lang
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect::<String>();
+
+    let header = if clean_lang.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "<div class=\"typst-code-header\"><span>{}</span></div>",
+            html_escape(&clean_lang)
+        )
+    };
+    let class_attr = if clean_lang.is_empty() {
+        String::new()
+    } else {
+        format!(" class=\"language-{clean_lang}\"")
+    };
+
+    format!(
+        "<div class=\"typst-code-wrap\">{header}<pre class=\"typst-code\"><code{class_attr}>{escaped_code}</code></pre></div>\n"
+    )
+}
+
 pub fn render_typst_to_html(typst_src: &str) -> String {
     let mut html = String::new();
     let mut in_ul = false;
     let mut in_ol = false;
+    let mut in_code_block = false;
+    let mut code_lang = String::new();
+    let mut code_lines: Vec<String> = Vec::new();
     let mut para_buf: Vec<String> = Vec::new();
     let mut def_buf: Option<(String, Vec<String>)> = None;
     let mut last_caption: Option<String> = None;
@@ -236,6 +285,29 @@ pub fn render_typst_to_html(typst_src: &str) -> String {
 
     for raw_line in typst_src.lines() {
         let trimmed = raw_line.trim();
+
+        // Fenced code blocks (` ```lang ` ... ` ``` `)
+        if let Some(after_fence) = trimmed.strip_prefix("```") {
+            if in_code_block {
+                html.push_str(&render_code_block(&code_lang, &code_lines));
+                code_lines.clear();
+                code_lang.clear();
+                in_code_block = false;
+            } else {
+                flush_para(&mut para_buf, &mut html);
+                flush_def(&mut def_buf, &mut html);
+                close_lists(&mut in_ul, &mut in_ol, &mut html);
+                code_lang = after_fence.trim().to_string();
+                code_lines.clear();
+                in_code_block = true;
+            }
+            continue;
+        }
+
+        if in_code_block {
+            code_lines.push(raw_line.to_string());
+            continue;
+        }
 
         if trimmed.is_empty() {
             flush_para(&mut para_buf, &mut html);
@@ -361,6 +433,9 @@ pub fn render_typst_to_html(typst_src: &str) -> String {
         }
     }
 
+    if in_code_block {
+        html.push_str(&render_code_block(&code_lang, &code_lines));
+    }
     flush_para(&mut para_buf, &mut html);
     flush_def(&mut def_buf, &mut html);
     close_lists(&mut in_ul, &mut in_ol, &mut html);

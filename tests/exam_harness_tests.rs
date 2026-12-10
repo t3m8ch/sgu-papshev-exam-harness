@@ -165,10 +165,13 @@ fn test_typst_notes_renderer_and_escaping() {
     assert!(html_17.contains("Диаграмма прецедентов"));
     assert!(html_17.contains(r#"src="/ticket-images/17-use-case-example.png""#));
 
-    // Typst definition list (`/ Term: description`) from 15.typ
+    // Typst definition list (`/ Term: description`) and fenced Python code block from 15.typ
     let html_15 = render_question_notes(&["data/tickets/sections/15.typ".to_string()], &base);
     assert!(html_15.contains(r#"<div class="typst-def"><strong>Структурные диаграммы</strong> — "#));
     assert!(!html_15.contains("/ Структурные диаграммы:"));
+    assert!(html_15.contains(r#"<pre class="typst-code"><code class="language-python">"#));
+    assert!(html_15.contains("class VideoFile:\n    def __init__(self, filename):"));
+    assert!(!html_15.contains("```python"));
 
     // XSS escaping check
     let unsafe_html = render_typst_to_html("== <script>alert(1)</script>\n\nТекст *жирный* `code`");
